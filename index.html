@@ -141,6 +141,8 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
     <button onclick="document.getElementById('file-input').click()" style="background:#1565c0;border-color:#1565c0;">📁 选择本地视频</button>
     <button onclick="exportProject()">💾 导出工程</button>
     <button onclick="document.getElementById('project-file-input').click()">📥 导入工程</button>
+    <span class="sep"></span>
+    <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;">🎥 导出视频</button>
     <input type="file" id="file-input" accept="video/*" style="display:none" onchange="loadLocalVideo(event)">
     <input type="file" id="project-file-input" accept=".json" style="display:none" onchange="importProject(event)">
   </div>
@@ -1099,6 +1101,97 @@ function importProject(event) {
   };
   reader.readAsText(file);
   event.target.value = '';
+}
+
+// ── Export video ─────────────────────────────────────
+let mediaRecorder = null;
+let recordedChunks = [];
+let exporting = false;
+
+async function startExportVideo() {
+  if (exporting) return;
+  if (!origVideo.src || origVideo.readyState < 2) {
+    addChatMsg('ai', '请先加载视频再导出。');
+    return;
+  }
+  if (!glReady) {
+    addChatMsg('ai', 'WebGL 不可用，无法导出视频。');
+    return;
+  }
+
+  const mimeTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+  let mimeType = '';
+  for (const mt of mimeTypes) {
+    if (MediaRecorder.isTypeSupported(mt)) { mimeType = mt; break; }
+  }
+  if (!mimeType) {
+    addChatMsg('ai', '浏览器不支持视频编码 (WebM)，无法导出。');
+    return;
+  }
+
+  exporting = true;
+  const btn = document.getElementById('btn-export-video');
+  btn.textContent = '⏳ 导出中...';
+  btn.style.background = '#e65100';
+  btn.disabled = true;
+
+  const fps = 30;
+  const stream = fxCanvas.captureStream(fps);
+  recordedChunks = [];
+  const duration = origVideo.duration;
+  const startTime = performance.now();
+
+  mediaRecorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 8000000 });
+  mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+
+  mediaRecorder.onstop = () => {
+    exporting = false;
+    const blob = new Blob(recordedChunks, { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'video-effects-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.webm';
+    a.click();
+    URL.revokeObjectURL(url);
+    const elapsed = ((performance.now() - startTime) / 1000).toFixed(1);
+    addChatMsg('ai', '导出完成！时长 ' + elapsed + ' 秒，格式 ' + mimeType.split(';')[0]);
+    btn.textContent = '🎥 导出视频';
+    btn.style.background = '#b71c1c';
+    btn.disabled = false;
+    // Pause after export
+    origVideo.pause();
+  };
+
+  // Progress updates
+  const progressInterval = setInterval(() => {
+    if (!exporting) { clearInterval(progressInterval); return; }
+    const pct = origVideo.duration > 0 ? Math.round(origVideo.currentTime / origVideo.duration * 100) : 0;
+    btn.textContent = '⏳ 导出中 ' + pct + '%';
+  }, 500);
+
+  // Auto-stop when video ends
+  const onEnded = () => {
+    clearInterval(progressInterval);
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      mediaRecorder.stop();
+    }
+  };
+  origVideo.addEventListener('ended', onEnded, { once: true });
+
+  // Start recording
+  mediaRecorder.start();
+
+  // Disable loop so video ends naturally, then seek to start and play
+  const wasLoop = origVideo.loop;
+  origVideo.loop = false;
+  addChatMsg('ai', '开始导出视频...（' + duration.toFixed(1) + ' 秒）');
+  origVideo.currentTime = 0;
+  await origVideo.play().catch(() => {});
+
+  // Restore loop after export
+  const restoreLoop = () => { origVideo.loop = wasLoop; };
+  origVideo.addEventListener('ended', restoreLoop, { once: true });
+  mediaRecorder.addEventListener('stop', restoreLoop, { once: true });
 }
 
 // ── Init ────────────────────────────────────────────
