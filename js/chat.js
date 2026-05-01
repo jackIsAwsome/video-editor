@@ -124,19 +124,21 @@ function parseGenEffect(text) {
 }
 
 function registerGeneratedEffect(def) {
-  // Validate required fields
   if (!def.type || !def.shader) {
-    const msg = '生成的特效缺少 type 或 shader 字段';
-    return { ok: false, msg };
+    return { ok: false, msg: '生成的特效缺少 type 或 shader 字段' };
   }
 
-  // Ensure unique type name
-  const existing = EffectRegistry.all();
+  const genIdx = generatedEffectDefs.findIndex(d => d.type === def.type);
+  const isUpdate = genIdx >= 0;
+
+  // Ensure unique type name (only for new effects)
   let typeName = def.type;
-  if (existing.some(e => e.type === typeName) || EffectRegistry.nodeDefs()[typeName]) {
-    let suffix = 1;
-    while (EffectRegistry.nodeDefs()[typeName + suffix]) suffix++;
-    typeName = typeName + suffix;
+  if (!isUpdate) {
+    if (EffectRegistry.nodeDefs()[typeName]) {
+      let suffix = 1;
+      while (EffectRegistry.nodeDefs()[typeName + suffix]) suffix++;
+      typeName = typeName + suffix;
+    }
   }
 
   const shaderName = def.shaderName || typeName.toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -162,11 +164,37 @@ function registerGeneratedEffect(def) {
   };
 
   try {
-    EffectRegistry.register(fullDef);
-    if (typeof compileEffectShader === 'function') {
-      compileEffectShader(shaderName);
+    if (isUpdate) {
+      // Remove old registration
+      const all = EffectRegistry.all();
+      const oldIdx = all.findIndex(e => e.type === typeName);
+      if (oldIdx >= 0) all.splice(oldIdx, 1);
+      generatedEffectDefs.splice(genIdx, 1);
+
+      // Register new version & force recompile shader
+      EffectRegistry.register(fullDef);
+      compileEffectShader(shaderName, true);
+
+      // Sync existing nodes' params (keep old values where name matches)
+      nodes.filter(n => n.type === typeName).forEach(node => {
+        const newParams = {};
+        fullDef.params.forEach(p => {
+          newParams[p.name] = (node.params[p.name] !== undefined) ? node.params[p.name] : p.default;
+        });
+        node.params = newParams;
+      });
+
+      injectNodeCSS(typeName, fullDef.color);
+      generatedEffectDefs.push(fullDef);
+      saveGeneratedEffects();
+      buildSidebar();
+      renderAll();
+      return { ok: true, msg: `已热更新「${typeName}」特效，着色器与参数已实时生效。`, typeName };
     }
-    // Save for sidebar & persistence
+
+    // New effect
+    EffectRegistry.register(fullDef);
+    compileEffectShader(shaderName);
     generatedEffectDefs.push(fullDef);
     saveGeneratedEffects();
     injectNodeCSS(typeName, fullDef.color);
@@ -174,7 +202,7 @@ function registerGeneratedEffect(def) {
     addNode(typeName);
     return { ok: true, msg: `已生成「${typeName}」特效并创建节点，可在左侧 AI 生成分类中找到。`, typeName };
   } catch (e) {
-    return { ok: false, msg: '特效注册失败: ' + e.message };
+    return { ok: false, msg: '特效操作失败: ' + e.message };
   }
 }
 
@@ -410,7 +438,10 @@ GLSL 着色器规范：
 - 着色器中只需要写 uniform 声明和 void main()，不要写 #version、precision、in/out 等（会自动添加）
 - type 必须是唯一的英文名，category 用 "filter"，icon 用一个 emoji
 
-请用中文回复。当用户要求创建已有特效时用 [ADD_NODE]，当要求生成全新的或自定义特效时才用 [GEN_EFFECT] 编写新的着色器。`
+## 修改已有生成特效
+当用户要求修改之前生成的特效（如"把鱼眼强度改成0到10"、"给发光效果加个颜色参数"），使用 [GEN_EFFECT] 标签，type 字段写原来的类型名。系统会识别为热更新：自动替换着色器、更新参数定义、刷新所有同类型节点，无需手动删除重建。
+
+请用中文回复。当用户要求创建已有特效时用 [ADD_NODE]，当要求生成全新的或修改现有自定义特效时才用 [GEN_EFFECT] 编写新的着色器。`
   };
 
   const messages = [systemPrompt, ...chatHistory.slice(-10)];

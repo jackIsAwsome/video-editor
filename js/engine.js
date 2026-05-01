@@ -86,9 +86,14 @@ void main(){fragColor=texture(u_tex,v_texCoord);}`);
 }
 
 // Exposed for dynamically registered effects
-function compileEffectShader(name) {
+function compileEffectShader(name, force) {
   const src = EffectRegistry.shaders()[name];
-  if (src) getProgram(name, src);
+  if (!src) return;
+  if (force && programCache[name]) {
+    gl.deleteProgram(programCache[name]);
+    delete programCache[name];
+  }
+  getProgram(name, src);
 }
 
 function precompileAllShaders() {
