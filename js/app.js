@@ -34,7 +34,7 @@ function buildSidebar() {
     if (genDefs.length > 0) {
       html += `<div class="cat-header" onclick="toggleCategory(this)"><span>🤖 AI 生成</span><span class="arrow">▼</span></div>
       <div class="cat-body">
-        ${genDefs.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type}</button>`).join('')}
+        ${genDefs.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type}<span class="gen-del" onclick="event.stopPropagation();deleteGeneratedEffect('${e.type}')" title="删除此特效">×</span></button>`).join('')}
       </div>`;
     }
   }

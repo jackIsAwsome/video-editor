@@ -122,27 +122,26 @@ function importProject(event) {
 
       // Restore generated effects from project
       if (project.generatedEffects && project.generatedEffects.length > 0) {
-        // Clear existing generated effects
+        // Clear old generated effects from registry
         const all = EffectRegistry.all();
-        generatedEffectDefs.forEach(d => {
-          const idx = all.findIndex(e => e.type === d.type);
-          if (idx >= 0) all.splice(idx, 1);
-        });
+        for (let i = all.length - 1; i >= 0; i--) {
+          if (generatedEffectDefs.some(d => d.type === all[i].type)) {
+            all.splice(i, 1);
+          }
+        }
         generatedEffectDefs.length = 0;
 
         // Register project's generated effects
         project.generatedEffects.forEach(def => {
           if (!def.type || !def.shader) return;
-          if (EffectRegistry.nodeDefs()[def.type]) {
-            // Already exists as built-in, skip
-            const alreadyGen = generatedEffectDefs.find(d => d.type === def.type);
-            if (alreadyGen) return;
-          }
           EffectRegistry.register(def);
-          if (typeof compileEffectShader === 'function' && glReady) {
+          if (typeof compileEffectShader === 'function') {
             compileEffectShader(def.shaderName);
           }
-          generatedEffectDefs.push(def);
+          // Avoid duplicates in generatedEffectDefs
+          if (!generatedEffectDefs.find(d => d.type === def.type)) {
+            generatedEffectDefs.push(def);
+          }
           injectNodeCSS(def.type, def.color);
         });
         saveGeneratedEffects();

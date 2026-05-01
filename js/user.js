@@ -77,6 +77,10 @@ function restoreUserEffects() {
     if (EffectRegistry.nodeDefs()[def.type]) return;
     try {
       EffectRegistry.register(def);
+      // Shader compiled by precompileAllShaders() during init(), or compile now if WebGL ready
+      if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
+        compileEffectShader(def.shaderName);
+      }
       generatedEffectDefs.push(def);
       injectNodeCSS(def.type, def.color);
     } catch (e) {

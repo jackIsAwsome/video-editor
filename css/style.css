@@ -37,6 +37,8 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #fx-sidebar .cat-body.hidden { display: none; }
 #fx-sidebar .cat-body button { padding: 7px 10px; border: none; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; font-size: 12px; text-align: left; transition: all .12s; display: flex; align-items: center; gap: 6px; }
 #fx-sidebar .cat-body button:hover { background: var(--surface); }
+#fx-sidebar .cat-body button .gen-del { margin-left: auto; font-size: 16px; color: var(--text2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all .15s; flex-shrink: 0; }
+#fx-sidebar .cat-body button .gen-del:hover { background: var(--accent); color: #fff; }
 #fx-sidebar .cat-body button .icon { font-size: 13px; width: 20px; text-align: center; }
 
 /* Node editor */

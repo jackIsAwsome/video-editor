@@ -11,8 +11,13 @@ uniform sampler2D u_tex; uniform vec2 u_res;`;
 
   return {
     register(def) {
-      if (def.shader) def.shader = FS_HEADER + def.shader;
+      if (def.shader && !def.shader.startsWith('#version')) def.shader = FS_HEADER + def.shader;
       list.push(def);
+    },
+
+    unregister(type) {
+      const idx = list.findIndex(e => e.type === type);
+      if (idx >= 0) list.splice(idx, 1);
     },
 
     all() { return list; },

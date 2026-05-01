@@ -63,6 +63,26 @@ function getGeneratedEffectDefs() {
   return generatedEffectDefs;
 }
 
+function deleteGeneratedEffect(type) {
+  if (!confirm('确定要删除生成的特效「' + type + '」吗？这将同时删除所有使用该特效的节点。')) return;
+
+  // Remove all nodes of this type
+  const nodeIds = nodes.filter(n => n.type === type).map(n => n.id);
+  nodes = nodes.filter(n => n.type !== type);
+  connections = connections.filter(c => !nodeIds.includes(c.from) && !nodeIds.includes(c.to));
+  if (selectedNode && nodeIds.includes(selectedNode.id)) selectedNode = null;
+
+  // Remove from registry and generated list
+  EffectRegistry.unregister(type);
+  const idx = generatedEffectDefs.findIndex(d => d.type === type);
+  if (idx >= 0) generatedEffectDefs.splice(idx, 1);
+
+  saveGeneratedEffects();
+  buildSidebar();
+  renderAll();
+  addChatMsg('ai', '已删除生成的特效「' + type + '」及所有相关节点。');
+}
+
 function saveGeneratedEffects() {
   if (typeof saveUserEffects === 'function') {
     saveUserEffects(generatedEffectDefs);
