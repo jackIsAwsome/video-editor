@@ -1,0 +1,292 @@
+// ── Node Editor ──────────────────────────────────────
+// Node creation, rendering, dragging, connections
+
+let nodes = [];
+let connections = [];
+let nextId = 1;
+let selectedNode = null;
+let connectingFrom = null;
+let dragNode = null;
+let dragOffset = { x: 0, y: 0 };
+
+function addNode(type) {
+  const wrap = document.getElementById('node-editor-wrap');
+  const rect = wrap.getBoundingClientRect();
+  const x = rect.width / 2 - 80 + (Math.random() - 0.5) * 200;
+  const y = rect.height / 2 - 50 + (Math.random() - 0.5) * 200;
+  const def = EffectRegistry.nodeDefs()[type];
+  if (!def) return;
+
+  const node = { id: nextId++, type, x, y, params: {} };
+  (def.params || []).forEach(p => { node.params[p.name] = p.default; });
+  nodes.push(node);
+  renderAll();
+}
+
+function renderNode(node) {
+  const def = EffectRegistry.nodeDefs()[node.type];
+  if (!def) return;
+  let oldEl = document.getElementById('node-' + node.id);
+  if (oldEl) oldEl.remove();
+
+  const el = document.createElement('div');
+  el.className = 'node node-type-' + node.type;
+  el.id = 'node-' + node.id;
+  el.style.left = node.x + 'px';
+  el.style.top = node.y + 'px';
+  el.innerHTML = `
+    <div class="node-header"><span class="icon">${def.icon||''}</span>${node.type}</div>
+    <div class="node-body">
+      ${(def.params || []).map(p => `
+        <label>${p.label} <span class="value" id="val-${node.id}-${p.name}">${node.params[p.name]}${p.unit||''}</span></label>
+        <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}"
+          oninput="updateParam(${node.id},'${p.name}',this.value,'${p.unit||''}')">
+      `).join('')}
+    </div>`;
+
+  // Ports
+  (def.inputs || []).forEach((name, i) => {
+    const port = document.createElement('div');
+    port.className = 'port in';
+    port.style.top = (28 + i * 22) + 'px';
+    port.title = name;
+    port.addEventListener('mousedown', e => { e.stopPropagation(); startConnect(node.id, 'in'); });
+    port.addEventListener('mouseup', e => { e.stopPropagation(); finishConnect(node.id, 'in'); });
+    el.appendChild(port);
+  });
+  (def.outputs || []).forEach((name, i) => {
+    const port = document.createElement('div');
+    port.className = 'port out';
+    port.style.top = (28 + i * 22) + 'px';
+    port.title = name;
+    port.addEventListener('mousedown', e => { e.stopPropagation(); startConnect(node.id, 'out'); });
+    port.addEventListener('mouseup', e => { e.stopPropagation(); finishConnect(node.id, 'out'); });
+    el.appendChild(port);
+  });
+
+  // Drag
+  el.addEventListener('mousedown', e => {
+    if (e.target.classList.contains('port')) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL') return;
+    if (e.button !== 0) return;
+    selectNode(node);
+    dragNode = node;
+    dragOffset.x = e.clientX - node.x;
+    dragOffset.y = e.clientY - node.y;
+  });
+
+  // Double-click to delete
+  el.addEventListener('dblclick', () => { deleteNode(node.id); });
+
+  // Right-click context menu
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault(); e.stopPropagation();
+    selectNode(node);
+    showCtxMenu(e.clientX, e.clientY, node.id);
+  });
+
+  document.getElementById('node-layer').appendChild(el);
+}
+
+function renderAll() {
+  document.getElementById('node-layer').innerHTML = '';
+  nodes.forEach(n => renderNode(n));
+  drawConnections();
+}
+
+function getPortPos(nodeId, portType) {
+  const el = document.getElementById('node-' + nodeId);
+  if (!el) {
+    const n = nodes.find(nd => nd.id === nodeId);
+    return n ? { x: n.x + (portType === 'out' ? 170 : -7), y: n.y + 35 } : { x: 0, y: 0 };
+  }
+  const nodeRect = el.getBoundingClientRect();
+  const wrapRect = document.getElementById('node-editor-wrap').getBoundingClientRect();
+  const port = el.querySelector('.port.' + portType);
+  if (port) {
+    const pr = port.getBoundingClientRect();
+    return { x: pr.left - wrapRect.left + pr.width / 2, y: pr.top - wrapRect.top + pr.height / 2 };
+  }
+  return { x: nodeRect.left - wrapRect.left + (portType === 'out' ? nodeRect.width : 0), y: nodeRect.top - wrapRect.top + 35 };
+}
+
+function drawConnections() {
+  const svg = document.getElementById('node-canvas');
+  const wrap = document.getElementById('node-editor-wrap');
+  svg.setAttribute('viewBox', `0 0 ${wrap.clientWidth} ${wrap.clientHeight}`);
+  svg.style.width = wrap.clientWidth + 'px';
+  svg.style.height = wrap.clientHeight + 'px';
+
+  let html = '';
+  if (connectingFrom) {
+    const pos = getPortPos(connectingFrom.nodeId, 'out');
+    html += `<line x1="${pos.x}" y1="${pos.y}" x2="${connectingFrom.mx}" y2="${connectingFrom.my}" stroke="#ffb74d" stroke-width="2" stroke-dasharray="6,4"/>`;
+  }
+
+  connections.forEach(c => {
+    const fromPos = getPortPos(c.from, 'out');
+    const toPos = getPortPos(c.to, 'in');
+    const cx1 = fromPos.x + 50, cx2 = toPos.x - 50;
+    html += `<path d="M${fromPos.x},${fromPos.y} C${cx1},${fromPos.y} ${cx2},${toPos.y} ${toPos.x},${toPos.y}"
+      stroke="#ffb74d" stroke-width="3" fill="none" stroke-linecap="round"
+      style="pointer-events:stroke;cursor:pointer;"
+      onclick="deleteConnection(${c.from},${c.to})"/>`;
+  });
+  svg.innerHTML = html;
+}
+
+function startConnect(nodeId, portType) {
+  if (portType === 'out') {
+    connectingFrom = { nodeId, port: portType, mx: 0, my: 0 };
+  }
+}
+
+function finishConnect(nodeId, portType) {
+  if (!connectingFrom) return;
+  if (connectingFrom.nodeId === nodeId) { connectingFrom = null; drawConnections(); return; }
+  if (connectingFrom.port === 'out' && portType === 'in') {
+    connections = connections.filter(c => c.to !== nodeId);
+    connections.push({ from: connectingFrom.nodeId, to: nodeId });
+  } else if (connectingFrom.port === 'in' && portType === 'out') {
+    connections = connections.filter(c => c.to !== connectingFrom.nodeId);
+    connections.push({ from: nodeId, to: connectingFrom.nodeId });
+  }
+  connectingFrom = null;
+  drawConnections();
+}
+
+function deleteConnection(fromId, toId) {
+  event.stopPropagation();
+  connections = connections.filter(c => !(c.from === fromId && c.to === toId));
+  drawConnections();
+}
+
+function selectNode(node) {
+  document.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
+  selectedNode = node;
+  document.getElementById('node-' + node.id)?.classList.add('selected');
+}
+
+function deleteNode(id) {
+  nodes = nodes.filter(n => n.id !== id);
+  connections = connections.filter(c => c.from !== id && c.to !== id);
+  if (selectedNode && selectedNode.id === id) selectedNode = null;
+  renderAll();
+}
+
+function updateParam(nodeId, paramName, value, unit) {
+  const node = nodes.find(n => n.id === nodeId);
+  if (!node) return;
+  node.params[paramName] = parseFloat(value);
+  const valEl = document.getElementById('val-' + nodeId + '-' + paramName);
+  if (valEl) valEl.textContent = value + unit;
+}
+
+function getChain() {
+  const outputNode = nodes.find(n => n.type === 'Output');
+  if (!outputNode) return [];
+  const chain = [];
+  let current = outputNode;
+  const visited = new Set();
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    if (current.type !== 'Output') chain.unshift(current);
+    const conn = connections.find(c => c.to === current.id);
+    if (!conn) {
+      if (current.type === 'Output') {
+        const srcConn = connections.find(c => c.to === outputNode.id);
+        if (srcConn) { current = nodes.find(n => n.id === srcConn.from); continue; }
+      }
+      break;
+    }
+    current = nodes.find(n => n.id === conn.from);
+  }
+  return chain;
+}
+
+// ── Context menu ─────────────────────────────────────
+function showCtxMenu(x, y, nodeId) {
+  const menu = document.getElementById('ctx-menu');
+  const node = nodeId ? nodes.find(n => n.id === nodeId) : null;
+  let html = '';
+  if (node) {
+    html += `<div class="item" onclick="duplicateNode(${node.id});hideCtxMenu()">📋 复制节点</div>`;
+    html += `<div class="item" onclick="disconnectNode(${node.id});hideCtxMenu()">🔌 断开所有连接</div>`;
+    html += `<div class="divider"></div>`;
+    html += `<div class="item" onclick="deleteNode(${node.id});hideCtxMenu()">🗑️ 删除节点</div>`;
+  } else {
+    EffectRegistry.all().forEach(e => {
+      if (e.category === 'basic') return;
+      html += `<div class="item" onclick="addNode('${e.type}');hideCtxMenu()">${e.icon} 添加${e.type}</div>`;
+    });
+  }
+  menu.innerHTML = html;
+  menu.style.display = 'block';
+  menu.style.left = Math.min(x, window.innerWidth - 180) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 200) + 'px';
+}
+
+function hideCtxMenu() { document.getElementById('ctx-menu').style.display = 'none'; }
+document.addEventListener('click', hideCtxMenu);
+
+function duplicateNode(id) {
+  const node = nodes.find(n => n.id === id);
+  if (!node) return;
+  nodes.push({ id: nextId++, type: node.type, x: node.x + 40, y: node.y + 40, params: { ...node.params } });
+  renderAll();
+}
+
+function disconnectNode(id) {
+  connections = connections.filter(c => c.from !== id && c.to !== id);
+  renderAll();
+}
+
+// Mouse events
+document.addEventListener('mousemove', e => {
+  if (dragNode) {
+    dragNode.x = e.clientX - dragOffset.x;
+    dragNode.y = e.clientY - dragOffset.y;
+    const el = document.getElementById('node-' + dragNode.id);
+    if (el) { el.style.left = dragNode.x + 'px'; el.style.top = dragNode.y + 'px'; }
+    drawConnections();
+  }
+  if (connectingFrom) {
+    connectingFrom.mx = e.clientX;
+    connectingFrom.my = e.clientY;
+    drawConnections();
+  }
+});
+
+document.addEventListener('mouseup', () => { dragNode = null; });
+
+// Editor wrap events
+document.getElementById('node-editor-wrap').addEventListener('mousedown', e => {
+  if (e.target === document.getElementById('node-editor-wrap') || e.target === document.getElementById('node-canvas')) {
+    document.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
+    selectedNode = null;
+  }
+});
+
+document.getElementById('node-editor-wrap').addEventListener('contextmenu', e => {
+  if (e.target === e.currentTarget || e.target === document.getElementById('node-canvas')) {
+    e.preventDefault();
+    showCtxMenu(e.clientX, e.clientY, null);
+  }
+});
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if ((e.key === 'Delete' || e.key === 'Backspace') && selectedNode && document.activeElement === document.body) {
+    deleteNode(selectedNode.id);
+  }
+  if (e.key === 'Escape') {
+    connectingFrom = null;
+    drawConnections();
+    if (typeof isPopupOpen === 'function') {
+      if (isPopupOpen('orig')) toggleEnlarge('orig');
+      if (isPopupOpen('fx')) toggleEnlarge('fx');
+    }
+  }
+});
+
+window.addEventListener('resize', () => { drawConnections(); });

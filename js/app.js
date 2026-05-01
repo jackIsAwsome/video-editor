@@ -1,0 +1,62 @@
+// ── App initialization ───────────────────────────────
+const origVideo = document.getElementById('orig-video');
+const fxCanvas = document.getElementById('fx-canvas');
+let animFrameId = null;
+
+// ── Render loop ──────────────────────────────────────
+function renderLoop() {
+  if (glReady) {
+    processFrameGL(origVideo, fxCanvas, getChain);
+  }
+  animFrameId = requestAnimationFrame(renderLoop);
+}
+
+// ── Sidebar category toggle ──────────────────────────
+function toggleCategory(header) {
+  header.classList.toggle('collapsed');
+  header.nextElementSibling.classList.toggle('hidden');
+}
+
+// ── Build sidebar from registry ──────────────────────
+function buildSidebar() {
+  const sidebar = document.getElementById('fx-sidebar');
+  const groups = EffectRegistry.sidebarGroups();
+  sidebar.innerHTML = groups.map(g => `
+    <div class="cat-header" onclick="toggleCategory(this)"><span>${g.label}</span><span class="arrow">▼</span></div>
+    <div class="cat-body">
+      ${g.items.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type === 'VideoSource' ? '视频源' : e.type === 'Output' ? '输出' : e.type}</button>`).join('')}
+    </div>
+  `).join('');
+}
+
+// ── Init ─────────────────────────────────────────────
+function init() {
+  // Build sidebar from registered effects
+  buildSidebar();
+
+  // Add default nodes
+  addNode('VideoSource');
+  setTimeout(() => addNode('Output'), 50);
+  setTimeout(() => {
+    const src = nodes.find(n => n.type === 'VideoSource');
+    const out = nodes.find(n => n.type === 'Output');
+    if (src) { src.x = 120; src.y = 280; }
+    if (out) { out.x = 580; out.y = 280; }
+    renderAll();
+  }, 100);
+
+  // Initialize WebGL, precompile shaders, start render loop
+  if (initWebGL(fxCanvas)) {
+    precompileAllShaders();
+    fxCanvas.width = 320;
+    fxCanvas.height = 240;
+    animFrameId = requestAnimationFrame(renderLoop);
+  } else {
+    addChatMsg('ai', 'WebGL2 不可用，请使用支持 WebGL2 的浏览器。');
+  }
+
+  // Enable drag & drop on video panels
+  setupDragDrop();
+}
+
+init();

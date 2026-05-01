@@ -1,0 +1,62 @@
+// ── Effect registry ──────────────────────────────────
+// Each effect file calls EffectRegistry.register({...}) to self-register.
+// Order of loading determines sidebar display order.
+window.EffectRegistry = (() => {
+  const list = [];
+
+  const FS_HEADER = `#version 300 es
+precision highp float;
+in vec2 v_texCoord; out vec4 fragColor;
+uniform sampler2D u_tex; uniform vec2 u_res;`;
+
+  return {
+    register(def) {
+      if (def.shader) def.shader = FS_HEADER + def.shader;
+      list.push(def);
+    },
+
+    all() { return list; },
+
+    nodeDefs() {
+      const defs = {};
+      list.forEach(e => {
+        defs[e.type] = {
+          category: e.category,
+          icon: e.icon,
+          color: e.color,
+          inputs: e.inputs,
+          outputs: e.outputs,
+          params: e.params || []
+        };
+      });
+      return defs;
+    },
+
+    shaders() {
+      const shaders = {};
+      list.forEach(e => { if (e.shaderName) shaders[e.shaderName] = e.shader; });
+      return shaders;
+    },
+
+    shaderMap() {
+      const map = {};
+      list.forEach(e => { if (e.shaderName) map[e.type] = e.shaderName; });
+      return map;
+    },
+
+    // Group effects by category for sidebar rendering
+    sidebarGroups() {
+      const groups = [
+        { key: 'basic', label: '📋 基本节点', items: [] },
+        { key: 'filter', label: '🎨 CSS 滤镜', items: [] },
+        { key: 'canvas', label: '🖼️ Canvas 特效', items: [] },
+      ];
+      const groupMap = { basic: 0, filter: 1, canvas: 2 };
+      list.forEach(e => {
+        const g = groupMap[e.category] !== undefined ? groupMap[e.category] : 2;
+        groups[g].items.push(e);
+      });
+      return groups.filter(g => g.items.length > 0);
+    }
+  };
+})();

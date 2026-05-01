@@ -1,0 +1,182 @@
+// ── WebGL Engine ─────────────────────────────────────
+// GPU-accelerated video effects pipeline
+
+let gl = null, glReady = false;
+let quadVAO, videoTexture;
+let fbTextures = [], fb = [], fbWidth = 0, fbHeight = 0;
+let currentProgram = null;
+const programCache = {};
+
+const VS = `#version 300 es
+in vec2 a_position; in vec2 a_texCoord;
+out vec2 v_texCoord;
+void main() { gl_Position=vec4(a_position,0.,1.); v_texCoord=a_texCoord; }`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.warn('Shader compile:', gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+function getProgram(name, fsSrc) {
+  if (programCache[name]) return programCache[name];
+  if (fsSrc) {
+    const vs = compileShader(gl.VERTEX_SHADER, VS);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    const p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.warn('Link error ('+name+'):', gl.getProgramInfoLog(p));
+    }
+    // Cleanup shader objects after linking
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    programCache[name] = p;
+  }
+  return programCache[name];
+}
+
+function initWebGL(canvas) {
+  gl = canvas.getContext('webgl2', { preserveDrawingBuffer: true });
+  if (!gl) { console.warn('WebGL2 not available'); return false; }
+
+  // Fullscreen quad: position(2) + texCoord(2), standard mapping (bottom-left origin)
+  const vertices = new Float32Array([
+    -1, -1,  0, 0,
+     1, -1,  1, 0,
+    -1,  1,  0, 1,
+    -1,  1,  0, 1,
+     1, -1,  1, 0,
+     1,  1,  1, 1,
+  ]);
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+
+  quadVAO = gl.createVertexArray();
+  gl.bindVertexArray(quadVAO);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+  gl.bindVertexArray(null);
+
+  // Video texture
+  videoTexture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  // Passthrough shader (always needed)
+  getProgram('passthrough', EffectRegistry.shaders().passthrough ||
+    `#version 300 es
+precision highp float;
+in vec2 v_texCoord; out vec4 fragColor;
+uniform sampler2D u_tex; uniform vec2 u_res;
+void main(){fragColor=texture(u_tex,v_texCoord);}`);
+
+  glReady = true;
+  return true;
+}
+
+function precompileAllShaders() {
+  const shaders = EffectRegistry.shaders();
+  Object.entries(shaders).forEach(([name, src]) => getProgram(name, src));
+}
+
+function ensureFBOs(w, h) {
+  if (fbWidth === w && fbHeight === h) return;
+  fbTextures.forEach(t => t && gl.deleteTexture(t));
+  fb.forEach(f => f && gl.deleteFramebuffer(f));
+  fbTextures = []; fb = [];
+
+  for (let i = 0; i < 2; i++) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    fbTextures.push(tex); fb.push(fbo);
+  }
+  fbWidth = w; fbHeight = h;
+}
+
+function renderGLEffect(shaderName, params, inputTex, dstFbo, w, h, time) {
+  const prog = getProgram(shaderName);
+  gl.useProgram(prog);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+  gl.viewport(0, 0, w, h);
+
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, inputTex);
+  gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+  const resLoc = gl.getUniformLocation(prog, 'u_res');
+  if (resLoc) gl.uniform2f(resLoc, w, h);
+  const timeLoc = gl.getUniformLocation(prog, 'u_time');
+  if (timeLoc) gl.uniform1f(timeLoc, time);
+
+  Object.entries(params).forEach(([key, val]) => {
+    const loc = gl.getUniformLocation(prog, 'u_' + key);
+    if (loc) gl.uniform1f(loc, val);
+  });
+
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+
+function processFrameGL(video, canvas, getChainFn) {
+  const vw = video.videoWidth || 0;
+  const vh = video.videoHeight || 0;
+
+  if (vw > 0 && vh > 0) {
+    if (canvas.width !== vw || canvas.height !== vh) {
+      canvas.width = vw; canvas.height = vh;
+    }
+    ensureFBOs(vw, vh);
+
+    // Upload video frame (flip Y: video is top-down, WebGL is bottom-up)
+    gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+
+    const chain = getChainFn();
+    const shaderMap = EffectRegistry.shaderMap();
+    let srcTex = videoTexture;
+    let dstIdx = 0;
+    const time = performance.now() / 1000;
+
+    chain.forEach(node => {
+      const sn = shaderMap[node.type];
+      if (!sn) return;
+      const def = EffectRegistry.nodeDefs()[node.type];
+      const uniforms = {};
+      (def.params || []).forEach(p => { uniforms[p.name] = node.params[p.name]; });
+      renderGLEffect(sn, uniforms, srcTex, fb[dstIdx], vw, vh, time);
+      srcTex = fbTextures[dstIdx];
+      dstIdx = 1 - dstIdx;
+    });
+
+    // Blit final to canvas
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    const finalProg = getProgram('passthrough');
+    gl.useProgram(finalProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.uniform1i(gl.getUniformLocation(finalProg, 'u_tex'), 0);
+    gl.bindVertexArray(quadVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+}
