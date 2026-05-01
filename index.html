@@ -1136,7 +1136,22 @@ async function startExportVideo() {
   btn.disabled = true;
 
   const fps = 30;
-  const stream = fxCanvas.captureStream(fps);
+  const canvasStream = fxCanvas.captureStream(fps);
+
+  // Mix in audio track from original video
+  const wasMuted = origVideo.muted;
+  origVideo.muted = false;
+  try {
+    const audioStream = origVideo.captureStream();
+    const audioTrack = audioStream.getAudioTracks()[0];
+    if (audioTrack) {
+      canvasStream.addTrack(audioTrack);
+    }
+  } catch (e) {
+    // captureStream may fail if CORS blocks it; continue without audio
+  }
+
+  const stream = canvasStream;
   recordedChunks = [];
   const duration = origVideo.duration;
   const startTime = performance.now();
@@ -1188,10 +1203,10 @@ async function startExportVideo() {
   origVideo.currentTime = 0;
   await origVideo.play().catch(() => {});
 
-  // Restore loop after export
-  const restoreLoop = () => { origVideo.loop = wasLoop; };
-  origVideo.addEventListener('ended', restoreLoop, { once: true });
-  mediaRecorder.addEventListener('stop', restoreLoop, { once: true });
+  // Restore state after export
+  const restoreState = () => { origVideo.loop = wasLoop; origVideo.muted = wasMuted; };
+  origVideo.addEventListener('ended', restoreState, { once: true });
+  mediaRecorder.addEventListener('stop', restoreState, { once: true });
 }
 
 // ── Init ────────────────────────────────────────────
