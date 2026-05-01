@@ -85,6 +85,12 @@ void main(){fragColor=texture(u_tex,v_texCoord);}`);
   return true;
 }
 
+// Exposed for dynamically registered effects
+function compileEffectShader(name) {
+  const src = EffectRegistry.shaders()[name];
+  if (src) getProgram(name, src);
+}
+
 function precompileAllShaders() {
   const shaders = EffectRegistry.shaders();
   Object.entries(shaders).forEach(([name, src]) => getProgram(name, src));

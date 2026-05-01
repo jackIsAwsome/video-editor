@@ -21,12 +21,25 @@ function toggleCategory(header) {
 function buildSidebar() {
   const sidebar = document.getElementById('fx-sidebar');
   const groups = EffectRegistry.sidebarGroups();
-  sidebar.innerHTML = groups.map(g => `
+  let html = groups.map(g => `
     <div class="cat-header" onclick="toggleCategory(this)"><span>${g.label}</span><span class="arrow">▼</span></div>
     <div class="cat-body">
       ${g.items.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type === 'VideoSource' ? '视频源' : e.type === 'Output' ? '输出' : e.type}</button>`).join('')}
     </div>
   `).join('');
+
+  // Add AI-generated effects section
+  if (typeof getGeneratedEffectDefs === 'function') {
+    const genDefs = getGeneratedEffectDefs();
+    if (genDefs.length > 0) {
+      html += `<div class="cat-header" onclick="toggleCategory(this)"><span>🤖 AI 生成</span><span class="arrow">▼</span></div>
+      <div class="cat-body">
+        ${genDefs.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type}</button>`).join('')}
+      </div>`;
+    }
+  }
+
+  sidebar.innerHTML = html;
 }
 
 // ── Init ─────────────────────────────────────────────

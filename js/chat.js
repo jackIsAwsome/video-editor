@@ -5,6 +5,308 @@ const DEEPSEEK_MODEL = 'deepseek-chat';
 
 let chatHistory = [];
 
+// ── Effect name aliases (Chinese / English → type) ──
+const effectAliases = {
+  'videosource': 'VideoSource', '视频源': 'VideoSource', '视频': 'VideoSource',
+  'output': 'Output', '输出': 'Output',
+  'blur': 'Blur', '模糊': 'Blur',
+  'brightness': 'Brightness', '亮度': 'Brightness',
+  'contrast': 'Contrast', '对比度': 'Contrast',
+  'saturation': 'Saturation', '饱和度': 'Saturation',
+  'huerotate': 'HueRotate', '色相旋转': 'HueRotate', '色相': 'HueRotate',
+  'sepia': 'Sepia', '怀旧': 'Sepia',
+  'grayscale': 'Grayscale', '灰度': 'Grayscale',
+  'opacity': 'Opacity', '不透明度': 'Opacity',
+  'invert': 'Invert', '反相': 'Invert',
+  'vignette': 'Vignette', '暗角': 'Vignette',
+  'pixelate': 'Pixelate', '像素化': 'Pixelate',
+  'sharpen': 'Sharpen', '锐化': 'Sharpen',
+  'fliph': 'FlipH', '水平翻转': 'FlipH', '翻转': 'FlipH',
+  'grain': 'Grain', '颗粒': 'Grain',
+  'chromatic': 'Chromatic', '色差': 'Chromatic',
+  'glitch': 'Glitch', '故障': 'Glitch',
+  'scanlines': 'Scanlines', '扫描线': 'Scanlines',
+  'noisergb': 'NoiseRGB', 'rgb噪点': 'NoiseRGB', '噪点': 'NoiseRGB',
+};
+
+const availableTypes = [...new Set(Object.values(effectAliases))];
+const typeNameMap = {
+  'VideoSource':'视频源','Output':'输出','Blur':'模糊','Brightness':'亮度',
+  'Contrast':'对比度','Saturation':'饱和度','HueRotate':'色相旋转','Sepia':'怀旧',
+  'Grayscale':'灰度','Opacity':'不透明度','Invert':'反相','Vignette':'暗角',
+  'Pixelate':'像素化','Sharpen':'锐化','FlipH':'水平翻转','Grain':'颗粒',
+  'Chromatic':'色差','Glitch':'故障','Scanlines':'扫描线','NoiseRGB':'RGB噪点'
+};
+
+// ── AI-Generated Effect Registration ───────────────
+
+const generatedEffectDefs = [];
+
+function getGeneratedEffectDefs() {
+  return generatedEffectDefs;
+}
+
+function saveGeneratedEffects() {
+  const toSave = generatedEffectDefs.map(d => ({
+    type: d.type, category: d.category, icon: d.icon, color: d.color,
+    inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
+    params: d.params, shader: d.shader
+  }));
+  localStorage.setItem('generated_effects', JSON.stringify(toSave));
+}
+
+function restoreGeneratedEffects() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('generated_effects') || '[]');
+    saved.forEach(def => {
+      if (!def.type || !def.shader) return;
+      if (EffectRegistry.nodeDefs()[def.type]) return;
+      try {
+        EffectRegistry.register(def);
+        // Shader will be compiled by precompileAllShaders() during init()
+        generatedEffectDefs.push(def);
+        injectNodeCSS(def.type, def.color);
+      } catch (e) {
+        console.warn('Restore generated effect failed:', def.type, e);
+      }
+    });
+  } catch (e) {
+    console.warn('Failed to restore generated effects:', e);
+  }
+}
+
+function injectNodeCSS(type, color) {
+  const css = `.node-type-${type} .node-header { background: ${color || '#e94560'}; }`;
+  const styleId = 'gen-effect-styles';
+  let styleEl = document.getElementById(styleId);
+  if (!styleEl) {
+    styleEl = document.createElement('style');
+    styleEl.id = styleId;
+    document.head.appendChild(styleEl);
+  }
+  styleEl.textContent += '\n' + css;
+}
+
+function parseGenEffect(text) {
+  const results = [];
+  const regex = /\[GEN_EFFECT\]([\s\S]*?)\[\/GEN_EFFECT\]/g;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    const block = match[1];
+    // Extract JSON code block
+    const jsonMatch = block.match(/```(?:json)?\s*([\s\S]*?)```/);
+    // Extract GLSL shader code block
+    const glslMatch = block.match(/```(?:glsl)?\s*([\s\S]*?)```/);
+    // If only one code block, look for JSON first, then GLSL separately
+    const codeBlocks = block.match(/```[\s\S]*?```/g) || [];
+
+    if (codeBlocks.length >= 2) {
+      // First block: JSON, second block: GLSL
+      const jsonSrc = codeBlocks[0].replace(/```(?:json)?\s*/, '').replace(/```\s*$/, '').trim();
+      const glslSrc = codeBlocks[1].replace(/```(?:glsl)?\s*/, '').replace(/```\s*$/, '').trim();
+      try {
+        const meta = JSON.parse(jsonSrc);
+        meta.shader = glslSrc;
+        results.push(meta);
+      } catch (e) {
+        console.warn('Failed to parse GEN_EFFECT JSON:', e);
+      }
+    } else if (jsonMatch) {
+      try {
+        const meta = JSON.parse(jsonMatch[1].trim());
+        results.push(meta);
+      } catch (e) {
+        console.warn('Failed to parse GEN_EFFECT JSON:', e);
+      }
+    }
+  }
+  return results;
+}
+
+function registerGeneratedEffect(def) {
+  // Validate required fields
+  if (!def.type || !def.shader) {
+    const msg = '生成的特效缺少 type 或 shader 字段';
+    return { ok: false, msg };
+  }
+
+  // Ensure unique type name
+  const existing = EffectRegistry.all();
+  let typeName = def.type;
+  if (existing.some(e => e.type === typeName) || EffectRegistry.nodeDefs()[typeName]) {
+    let suffix = 1;
+    while (EffectRegistry.nodeDefs()[typeName + suffix]) suffix++;
+    typeName = typeName + suffix;
+  }
+
+  const shaderName = def.shaderName || typeName.toLowerCase().replace(/[^a-z0-9]/g, '_');
+
+  const fullDef = {
+    type: typeName,
+    category: def.category || 'filter',
+    icon: def.icon || '🤖',
+    color: def.color || '#e94560',
+    inputs: def.inputs || ['输入'],
+    outputs: def.outputs || ['输出'],
+    shaderName: shaderName,
+    shader: def.shader,
+    params: (def.params || []).map(p => ({
+      name: p.name || 'param',
+      label: p.label || p.name || '参数',
+      min: p.min != null ? p.min : 0,
+      max: p.max != null ? p.max : 10,
+      step: p.step != null ? p.step : 0.5,
+      default: p.default != null ? p.default : 5,
+      unit: p.unit || ''
+    }))
+  };
+
+  try {
+    EffectRegistry.register(fullDef);
+    if (typeof compileEffectShader === 'function') {
+      compileEffectShader(shaderName);
+    }
+    // Save for sidebar & persistence
+    generatedEffectDefs.push(fullDef);
+    saveGeneratedEffects();
+    injectNodeCSS(typeName, fullDef.color);
+    buildSidebar();
+    addNode(typeName);
+    return { ok: true, msg: `已生成「${typeName}」特效并创建节点，可在左侧 AI 生成分类中找到。`, typeName };
+  } catch (e) {
+    return { ok: false, msg: '特效注册失败: ' + e.message };
+  }
+}
+
+function stripGenEffectBlocks(text) {
+  return text.replace(/\[GEN_EFFECT\][\s\S]*?\[\/GEN_EFFECT\]/g, '').trim();
+}
+
+// ── Node action execution ──────────────────────────
+
+function findAllEffectTypes(text) {
+  const found = [];
+  const lower = text.toLowerCase();
+  for (const [alias, type] of Object.entries(effectAliases)) {
+    if (lower.includes(alias.toLowerCase()) && !found.includes(type)) {
+      found.push(type);
+    }
+  }
+  return found;
+}
+
+function parseActionTags(text) {
+  const actions = [];
+  const addRegex = /\[ADD_NODE:(\w+)\]/g;
+  let match;
+  while ((match = addRegex.exec(text)) !== null) {
+    const type = match[1];
+    if (EffectRegistry.nodeDefs()[type]) {
+      actions.push({ action: 'add', type });
+    }
+  }
+  if (/\[DELETE_ALL\]/i.test(text)) actions.push({ action: 'deleteAll' });
+  if (/\[CONNECT\]/i.test(text)) actions.push({ action: 'connect' });
+
+  // Parse [GEN_EFFECT] blocks
+  const genDefs = parseGenEffect(text);
+  genDefs.forEach(def => {
+    actions.push({ action: 'genEffect', def });
+  });
+
+  let cleanText = stripGenEffectBlocks(text);
+  cleanText = cleanText.replace(/\[ADD_NODE:\w+\]/g, '').replace(/\[DELETE_ALL\]/gi, '').replace(/\[CONNECT\]/gi, '').trim();
+  return { cleanText, actions };
+}
+
+function executeActions(actions) {
+  const msgs = [];
+  actions.forEach(act => {
+    if (act.action === 'add') {
+      addNode(act.type);
+      msgs.push(`已创建「${typeNameMap[act.type] || act.type}」节点`);
+    } else if (act.action === 'genEffect') {
+      const result = registerGeneratedEffect(act.def);
+      msgs.push(result.msg);
+    } else if (act.action === 'deleteAll') {
+      const count = nodes.length;
+      nodes = [];
+      connections = [];
+      selectedNode = null;
+      renderAll();
+      msgs.push(`已删除全部 ${count} 个节点。`);
+    } else if (act.action === 'connect') {
+      const videoSrc = nodes.find(n => n.type === 'VideoSource');
+      const out = nodes.find(n => n.type === 'Output');
+      const effects = nodes.filter(n => n.type !== 'VideoSource' && n.type !== 'Output');
+      if (videoSrc && out && effects.length > 0) {
+        connections = [];
+        let prev = videoSrc;
+        effects.forEach(eff => {
+          connections.push({ from: prev.id, to: eff.id });
+          prev = eff;
+        });
+        connections.push({ from: prev.id, to: out.id });
+        renderAll();
+        msgs.push('已自动连接节点链。');
+      }
+    }
+  });
+  return msgs;
+}
+
+// Local keyword-based action detection (simulated mode)
+function tryLocalActions(text) {
+  const lower = text.toLowerCase();
+  const addKeywords = ['添加', '创建', '增加', '加一个', '新建', '加入', 'add', 'create', '帮我', '生成', '制作'];
+
+  if (lower.includes('删除所有') || lower.includes('清除所有') || lower.includes('清空') || lower.includes('全部删除')) {
+    const count = nodes.length;
+    nodes = [];
+    connections = [];
+    selectedNode = null;
+    renderAll();
+    return `已删除全部 ${count} 个节点。`;
+  }
+
+  // Detect "生成一个新特效" / "创造一个xxx效果" — needs API key
+  const genKeywords = ['生成', '创造', '制作一个', '写一个', '新的特效', '新特效', '自定义'];
+  if (genKeywords.some(kw => lower.includes(kw))) {
+    return '要生成全新的自定义特效，请先在设置中配置 DeepSeek API Key。配置后我可以通过大模型为你编写 GLSL 着色器代码，生成独一无二的视觉效果。\n\n没有 API Key 的话，你也可以从左侧边栏选择已有的 ' + availableTypes.length + ' 种特效节点。';
+  }
+
+  if (addKeywords.some(kw => lower.includes(kw))) {
+    const types = findAllEffectTypes(text);
+    if (types.length > 0) {
+      types.forEach(t => addNode(t));
+      const names = types.map(t => '「' + (typeNameMap[t] || t) + '」').join('、');
+      return `好的，已创建 ${names} 节点，你可以在编辑区看到它们。`;
+    }
+  }
+
+  if (lower.includes('连接')) {
+    const videoSrc = nodes.find(n => n.type === 'VideoSource');
+    const out = nodes.find(n => n.type === 'Output');
+    const effects = nodes.filter(n => n.type !== 'VideoSource' && n.type !== 'Output');
+    if (videoSrc && out && effects.length > 0) {
+      connections = [];
+      let prev = videoSrc;
+      effects.forEach(eff => {
+        connections.push({ from: prev.id, to: eff.id });
+        prev = eff;
+      });
+      connections.push({ from: prev.id, to: out.id });
+      renderAll();
+      return '已自动连接节点链：视频源 → 特效节点 → 输出。';
+    }
+    return '请先创建一些特效节点，然后我才能帮你连接它们。';
+  }
+
+  return null;
+}
+
+// ── API Key ────────────────────────────────────────
+
 function getApiKey() {
   return localStorage.getItem('deepseek_api_key') || '';
 }
@@ -18,6 +320,8 @@ function getTime() {
   return now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
 }
 
+// ── Send message ───────────────────────────────────
+
 function sendChat() {
   const input = document.getElementById('chat-input');
   const msg = input.value.trim();
@@ -28,35 +332,85 @@ function sendChat() {
 
   const apiKey = getApiKey();
   if (apiKey) {
-    callDeepSeek(apiKey);
+    callDeepSeek(apiKey, msg);
   } else {
-    // Fallback to simulated responses
-    setTimeout(() => {
-      const responses = [
-        '这是一个好主意！你可以尝试添加"模糊"+"亮度"的组合来营造梦幻效果。',
-        '建议从视频源节点开始，依次连接特效节点，最后连接到输出节点。',
-        '试试调整饱和度参数，让画面色彩更鲜艳。',
-        '色相旋转可以创造出非常有趣的颜色偏移效果。',
-        '如果你想要复古风格，可以尝试"怀旧"+"对比度"的组合。',
-        '模糊效果配合亮度调整可以做出很好的背景虚化。',
-        '节点式编辑的优势在于可以灵活组合各种特效，试试不同的排列顺序。',
-        '电影颗粒+扫描线可以模拟老式CRT显示器的效果。',
-        '色差效果配合故障(Glitch)可以营造数字信号损坏的视觉风格。',
-        '暗角效果可以让画面焦点更集中，适合人像或特写镜头。',
-      ];
-      const reply = responses[Math.floor(Math.random() * responses.length)];
-      chatHistory.push({ role: 'assistant', content: reply });
-      addChatMsg('ai', reply);
-    }, 600 + Math.random() * 800);
+    const localReply = tryLocalActions(msg);
+    if (localReply) {
+      chatHistory.push({ role: 'assistant', content: localReply });
+      addChatMsg('ai', localReply);
+    } else {
+      setTimeout(() => {
+        const responses = [
+          '这是一个好主意！你可以尝试添加"模糊"+"亮度"的组合来营造梦幻效果。',
+          '建议从视频源节点开始，依次连接特效节点，最后连接到输出节点。',
+          '试试调整饱和度参数，让画面色彩更鲜艳。',
+          '色相旋转可以创造出非常有趣的颜色偏移效果。',
+          '如果你想要复古风格，可以尝试"怀旧"+"对比度"的组合。',
+          '模糊效果配合亮度调整可以做出很好的背景虚化。',
+          '节点式编辑的优势在于可以灵活组合各种特效，试试不同的排列顺序。',
+          '电影颗粒+扫描线可以模拟老式CRT显示器的效果。',
+          '色差效果配合故障(Glitch)可以营造数字信号损坏的视觉风格。',
+          '暗角效果可以让画面焦点更集中，适合人像或特写镜头。',
+        ];
+        const reply = responses[Math.floor(Math.random() * responses.length)];
+        chatHistory.push({ role: 'assistant', content: reply });
+        addChatMsg('ai', reply);
+      }, 600 + Math.random() * 800);
+    }
   }
 }
 
-async function callDeepSeek(apiKey) {
+// ── DeepSeek API call ──────────────────────────────
+
+async function callDeepSeek(apiKey, userMsg) {
   const typingEl = addChatMsg('ai', '思考中...');
 
   const systemPrompt = {
     role: 'system',
-    content: '你是一个视频特效编辑器的AI助手。你可以帮助用户了解各种视频特效（如模糊、亮度、对比度、饱和度、色相旋转、怀旧、灰度、不透明度、反相、暗角、像素化、锐化、水平翻转、颗粒、色差、故障、扫描线、RGB噪点等），建议特效组合，解释参数含义。请用中文回复，保持回复简洁有帮助。'
+    content: `你是一个视频特效编辑器的AI助手。你可以帮助用户了解各种视频特效，建议特效组合，解释参数含义。
+
+## 操作编辑器
+你可以通过以下标签操作编辑器：
+- 创建已有节点：[ADD_NODE:类型名]，例如 [ADD_NODE:Blur]
+- 删除所有节点：[DELETE_ALL]
+- 自动连接节点链：[CONNECT]
+已有节点类型：Blur(模糊), Brightness(亮度), Contrast(对比度), Saturation(饱和度), HueRotate(色相旋转), Sepia(怀旧), Grayscale(灰度), Opacity(不透明度), Invert(反相), Vignette(暗角), Pixelate(像素化), Sharpen(锐化), FlipH(水平翻转), Grain(颗粒), Chromatic(色差), Glitch(故障), Scanlines(扫描线), NoiseRGB(RGB噪点)
+
+## 生成全新特效
+当用户要求创建全新特效、自定义效果、或者需要现在不存在的效果时，使用 [GEN_EFFECT] 标签生成新的特效。格式如下：
+
+[GEN_EFFECT]
+\`\`\`json
+{
+  "type": "GlowEffect",
+  "category": "filter",
+  "icon": "✨",
+  "color": "#ff6600",
+  "params": [
+    {"name":"intensity","label":"强度","min":0,"max":5,"step":0.1,"default":1,"unit":""}
+  ]
+}
+\`\`\`
+\`\`\`glsl
+uniform float u_intensity;
+void main() {
+  vec2 uv = v_texCoord;
+  vec4 c = texture(u_tex, uv);
+  vec3 glow = c.rgb * u_intensity;
+  fragColor = vec4(glow, c.a);
+}
+\`\`\`
+[/GEN_EFFECT]
+
+GLSL 着色器规范：
+- 已提供的 uniform：sampler2D u_tex（输入纹理）、vec2 u_res（分辨率）、float u_time（时间秒）
+- 已提供的输入：v_texCoord（纹理坐标 vec2）
+- 输出到 fragColor（vec4）
+- 你的 params 中每个参数会自动成为 uniform float u_<name>
+- 着色器中只需要写 uniform 声明和 void main()，不要写 #version、precision、in/out 等（会自动添加）
+- type 必须是唯一的英文名，category 用 "filter"，icon 用一个 emoji
+
+请用中文回复。当用户要求创建已有特效时用 [ADD_NODE]，当要求生成全新的或自定义特效时才用 [GEN_EFFECT] 编写新的着色器。`
   };
 
   const messages = [systemPrompt, ...chatHistory.slice(-10)];
@@ -81,10 +435,18 @@ async function callDeepSeek(apiKey) {
     }
 
     const data = await resp.json();
-    const reply = data.choices[0].message.content;
+    const rawReply = data.choices[0].message.content;
 
-    typingEl.innerHTML = reply + '<br><span class="time">' + getTime() + '</span>';
-    chatHistory.push({ role: 'assistant', content: reply });
+    const { cleanText, actions } = parseActionTags(rawReply);
+    const actionMsgs = executeActions(actions);
+
+    let finalReply = cleanText;
+    if (actionMsgs.length > 0) {
+      finalReply = '🔧 ' + actionMsgs.join('\n🔧 ') + '\n\n' + cleanText;
+    }
+
+    typingEl.innerHTML = finalReply + '<br><span class="time">' + getTime() + '</span>';
+    chatHistory.push({ role: 'assistant', content: finalReply });
   } catch (e) {
     typingEl.innerHTML = '❌ ' + e.message + '<br><span class="time">' + getTime() + '</span>';
   }
@@ -100,7 +462,7 @@ function addChatMsg(role, text) {
   return el;
 }
 
-// ── Settings ─────────────────────────────────────
+// ── Settings ───────────────────────────────────────
 
 function toggleSettings() {
   const panel = document.getElementById('settings-panel');
@@ -121,3 +483,6 @@ function saveSettings() {
     addChatMsg('ai', 'API Key 已清除，将使用模拟回复。');
   }
 }
+
+// Restore AI-generated effects from previous sessions
+restoreGeneratedEffects();
