@@ -72,6 +72,23 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #chat-input-wrap input:focus { border-color: var(--accent); }
 #chat-input-wrap button { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--accent); color: #fff; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; }
 
+/* Login panel */
+#login-panel { padding: 20px 16px; display: flex; flex-direction: column; gap: 10px; border-bottom: 1px solid var(--border); }
+#login-panel .login-title { font-size: 15px; font-weight: 600; text-align: center; }
+#login-panel .login-sub { font-size: 11px; color: var(--text2); text-align: center; margin-bottom: 4px; }
+#login-panel input { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
+#login-panel input:focus { border-color: var(--accent); }
+#login-panel #login-msg { font-size: 12px; text-align: center; min-height: 18px; }
+#login-panel .login-btns { display: flex; gap: 8px; }
+#login-panel .login-btns button { flex: 1; padding: 9px; border-radius: 8px; border: 1px solid var(--border); cursor: pointer; font-size: 13px; font-weight: 600; transition: all .15s; }
+#login-panel .login-btns button:first-child { background: var(--accent); border-color: var(--accent); color: #fff; }
+#login-panel .login-btns button:last-child { background: var(--surface); color: var(--text); }
+#login-panel .login-btns button:hover { opacity: 0.85; }
+
+/* User info in topbar */
+#user-info button { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 4px; cursor: pointer; }
+#user-info button:hover { background: var(--accent); border-color: var(--accent); }
+
 /* Bottom video panel */
 #video-panel { height: 180px; background: var(--panel-bg); border-top: 1px solid var(--border); display: flex; gap: 2px; flex-shrink: 0; }
 .video-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; cursor: pointer; background: #000; border-right: 1px solid var(--border); }

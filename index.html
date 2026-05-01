@@ -17,6 +17,11 @@
     <button onclick="document.getElementById('project-file-input').click()">📥 导入工程</button>
     <span class="sep"></span>
     <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;">🎥 导出视频</button>
+    <span class="sep"></span>
+    <span id="user-info" style="display:none;align-items:center;gap:8px;font-size:12px;">
+      👤 <span id="user-name" style="font-weight:600;"></span>
+      <button onclick="logoutUser()" style="padding:3px 8px;font-size:11px;">登出</button>
+    </span>
     <input type="file" id="file-input" accept="video/*" style="display:none" onchange="loadLocalVideo(event)">
     <input type="file" id="project-file-input" accept=".json" style="display:none" onchange="importProject(event)">
   </div>
@@ -42,6 +47,17 @@
         <div class="settings-btns">
           <button onclick="saveSettings()">保存</button>
           <button onclick="toggleSettings()">取消</button>
+        </div>
+      </div>
+      <div id="login-panel">
+        <div class="login-title">欢迎使用视频特效编辑器</div>
+        <div class="login-sub">登录或注册以使用 AI 生成特效</div>
+        <input type="text" id="login-name" placeholder="用户名" onkeydown="if(event.key==='Enter')handleLogin()">
+        <input type="password" id="login-pwd" placeholder="密码" onkeydown="if(event.key==='Enter')handleLogin()">
+        <div id="login-msg"></div>
+        <div class="login-btns">
+          <button onclick="handleLogin()">登录</button>
+          <button onclick="handleRegister()">注册</button>
         </div>
       </div>
       <div id="chat-messages">
@@ -115,6 +131,7 @@
 <script src="effects/noise-rgb.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/editor.js"></script>
+<script src="js/user.js"></script>
 <script src="js/chat.js"></script>
 <script src="js/video.js"></script>
 <script src="js/app.js"></script>

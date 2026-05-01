@@ -64,31 +64,8 @@ function getGeneratedEffectDefs() {
 }
 
 function saveGeneratedEffects() {
-  const toSave = generatedEffectDefs.map(d => ({
-    type: d.type, category: d.category, icon: d.icon, color: d.color,
-    inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
-    params: d.params, shader: d.shader
-  }));
-  localStorage.setItem('generated_effects', JSON.stringify(toSave));
-}
-
-function restoreGeneratedEffects() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('generated_effects') || '[]');
-    saved.forEach(def => {
-      if (!def.type || !def.shader) return;
-      if (EffectRegistry.nodeDefs()[def.type]) return;
-      try {
-        EffectRegistry.register(def);
-        // Shader will be compiled by precompileAllShaders() during init()
-        generatedEffectDefs.push(def);
-        injectNodeCSS(def.type, def.color);
-      } catch (e) {
-        console.warn('Restore generated effect failed:', def.type, e);
-      }
-    });
-  } catch (e) {
-    console.warn('Failed to restore generated effects:', e);
+  if (typeof saveUserEffects === 'function') {
+    saveUserEffects(generatedEffectDefs);
   }
 }
 
@@ -390,6 +367,13 @@ function sendChat() {
   const input = document.getElementById('chat-input');
   const msg = input.value.trim();
   if (!msg) return;
+
+  // Block DeepSeek calls if not logged in (local mode still works)
+  if (getApiKey() && !getCurrentUser()) {
+    addChatMsg('ai', '⚠️ 请先登录或注册账号，才能使用 DeepSeek AI 生成特效。\n\n未登录也可以使用左侧边栏的已有特效，或输入"添加模糊"等指令。');
+    return;
+  }
+
   addChatMsg('user', msg);
   chatHistory.push({ role: 'user', content: msg });
   input.value = '';
@@ -551,5 +535,7 @@ function saveSettings() {
   }
 }
 
-// Restore AI-generated effects from previous sessions
-restoreGeneratedEffects();
+// Restore AI-generated effects if user is logged in
+if (getCurrentUser()) {
+  restoreUserEffects();
+}

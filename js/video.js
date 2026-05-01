@@ -87,12 +87,18 @@ function toggleEnlarge(which) {
 
 // ── Project export/import ────────────────────────────
 function exportProject() {
+  const genEffects = generatedEffectDefs.map(d => ({
+    type: d.type, category: d.category, icon: d.icon, color: d.color,
+    inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
+    params: d.params, shader: d.shader
+  }));
   const project = {
-    version: 1,
+    version: 2,
     nodes: nodes.map(n => ({ id: n.id, type: n.type, x: n.x, y: n.y, params: { ...n.params } })),
     connections: connections.map(c => ({ from: c.from, to: c.to })),
     nextId: nextId,
-    videoSrc: origVideo.src || ''
+    videoSrc: origVideo.src || '',
+    generatedEffects: genEffects
   };
   const json = JSON.stringify(project, null, 2);
   const blob = new Blob([json], { type: 'application/json' });
@@ -102,7 +108,7 @@ function exportProject() {
   a.download = 'video-effects-project-' + new Date().toISOString().slice(0,10) + '.json';
   a.click();
   URL.revokeObjectURL(url);
-  addChatMsg('ai', '工程已导出。包含 ' + nodes.length + ' 个节点和 ' + connections.length + ' 条连线。');
+  addChatMsg('ai', '工程已导出。包含 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线，' + genEffects.length + ' 个生成特效。');
 }
 
 function importProject(event) {
@@ -113,6 +119,36 @@ function importProject(event) {
     try {
       const project = JSON.parse(e.target.result);
       if (!project.nodes || !project.connections) throw new Error('Invalid format');
+
+      // Restore generated effects from project
+      if (project.generatedEffects && project.generatedEffects.length > 0) {
+        // Clear existing generated effects
+        const all = EffectRegistry.all();
+        generatedEffectDefs.forEach(d => {
+          const idx = all.findIndex(e => e.type === d.type);
+          if (idx >= 0) all.splice(idx, 1);
+        });
+        generatedEffectDefs.length = 0;
+
+        // Register project's generated effects
+        project.generatedEffects.forEach(def => {
+          if (!def.type || !def.shader) return;
+          if (EffectRegistry.nodeDefs()[def.type]) {
+            // Already exists as built-in, skip
+            const alreadyGen = generatedEffectDefs.find(d => d.type === def.type);
+            if (alreadyGen) return;
+          }
+          EffectRegistry.register(def);
+          if (typeof compileEffectShader === 'function' && glReady) {
+            compileEffectShader(def.shaderName);
+          }
+          generatedEffectDefs.push(def);
+          injectNodeCSS(def.type, def.color);
+        });
+        saveGeneratedEffects();
+        buildSidebar();
+      }
+
       nodes = [];
       connections = [];
       nextId = project.nextId || 1;
@@ -124,8 +160,8 @@ function importProject(event) {
       project.connections.forEach(c => { connections.push({ from: c.from, to: c.to }); });
       renderAll();
       if (project.videoSrc) { origVideo.src = project.videoSrc; origVideo.load(); }
-      addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点和 ' + connections.length + ' 条连线。');
-    } catch (err) { addChatMsg('ai', '导入失败：文件格式不正确。'); }
+      addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线，' + (project.generatedEffects ? project.generatedEffects.length : 0) + ' 个生成特效。');
+    } catch (err) { addChatMsg('ai', '导入失败：文件格式不正确。' + (err.message ? ' (' + err.message + ')' : '')); }
   };
   reader.readAsText(file);
   event.target.value = '';
