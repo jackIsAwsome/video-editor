@@ -12,12 +12,15 @@ in vec2 a_position; in vec2 a_texCoord;
 out vec2 v_texCoord;
 void main() { gl_Position=vec4(a_position,0.,1.); v_texCoord=a_texCoord; }`;
 
+let lastShaderError = '';
+
 function compileShader(type, src) {
   const s = gl.createShader(type);
   gl.shaderSource(s, src);
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-    console.warn('Shader compile:', gl.getShaderInfoLog(s));
+    lastShaderError = gl.getShaderInfoLog(s);
+    console.warn('Shader compile:', lastShaderError);
   }
   return s;
 }
@@ -25,15 +28,20 @@ function compileShader(type, src) {
 function getProgram(name, fsSrc) {
   if (programCache[name]) return programCache[name];
   if (fsSrc) {
+    lastShaderError = '';
     const vs = compileShader(gl.VERTEX_SHADER, VS);
     const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    if (lastShaderError) { gl.deleteShader(vs); gl.deleteShader(fs); return null; }
     const p = gl.createProgram();
     gl.attachShader(p, vs); gl.attachShader(p, fs);
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      console.warn('Link error ('+name+'):', gl.getProgramInfoLog(p));
+      lastShaderError = gl.getProgramInfoLog(p);
+      console.warn('Link error ('+name+'):', lastShaderError);
+      gl.deleteProgram(p);
+      gl.deleteShader(vs); gl.deleteShader(fs);
+      return null;
     }
-    // Cleanup shader objects after linking
     gl.deleteShader(vs); gl.deleteShader(fs);
     programCache[name] = p;
   }
@@ -88,12 +96,17 @@ void main(){fragColor=texture(u_tex,v_texCoord);}`);
 // Exposed for dynamically registered effects
 function compileEffectShader(name, force) {
   const src = EffectRegistry.shaders()[name];
-  if (!src) return;
+  if (!src) return { ok: false, error: '着色器源码未找到: ' + name };
   if (force && programCache[name]) {
     gl.deleteProgram(programCache[name]);
     delete programCache[name];
   }
-  getProgram(name, src);
+  lastShaderError = '';
+  const prog = getProgram(name, src);
+  if (lastShaderError) return { ok: false, error: lastShaderError };
+  if (!prog) return { ok: false, error: '程序链接失败' };
+  const ok = gl.getProgramParameter(prog, gl.LINK_STATUS);
+  return ok ? { ok: true } : { ok: false, error: '程序无效: ' + name };
 }
 
 function precompileAllShaders() {

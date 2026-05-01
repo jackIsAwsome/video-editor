@@ -38,6 +38,23 @@ const typeNameMap = {
   'Chromatic':'色差','Glitch':'故障','Scanlines':'扫描线','NoiseRGB':'RGB噪点'
 };
 
+// ── Auto-connect nodes in chain ───────────────────
+
+function autoConnectChain() {
+  const videoSrc = nodes.find(n => n.type === 'VideoSource');
+  const out = nodes.find(n => n.type === 'Output');
+  const effects = nodes.filter(n => n.type !== 'VideoSource' && n.type !== 'Output');
+  if (!videoSrc || !out || effects.length === 0) return;
+  connections = [];
+  let prev = videoSrc;
+  effects.forEach(eff => {
+    connections.push({ from: prev.id, to: eff.id });
+    prev = eff;
+  });
+  connections.push({ from: prev.id, to: out.id });
+  drawConnections();
+}
+
 // ── AI-Generated Effect Registration ───────────────
 
 const generatedEffectDefs = [];
@@ -165,15 +182,22 @@ function registerGeneratedEffect(def) {
 
   try {
     if (isUpdate) {
-      // Remove old registration
+      // Locate old entry before registering new
       const all = EffectRegistry.all();
       const oldIdx = all.findIndex(e => e.type === typeName);
+
+      // Register & compile new version; keep old as fallback
+      EffectRegistry.register(fullDef);
+      const result = compileEffectShader(shaderName, true);
+      if (!result.ok) {
+        // Rollback: remove the new entry we just pushed
+        all.pop();
+        return { ok: false, msg: '着色器编译失败: ' + (result.error || '未知错误') };
+      }
+
+      // New shader OK — remove old registration
       if (oldIdx >= 0) all.splice(oldIdx, 1);
       generatedEffectDefs.splice(genIdx, 1);
-
-      // Register new version & force recompile shader
-      EffectRegistry.register(fullDef);
-      compileEffectShader(shaderName, true);
 
       // Sync existing nodes' params (keep old values where name matches)
       nodes.filter(n => n.type === typeName).forEach(node => {
@@ -184,23 +208,34 @@ function registerGeneratedEffect(def) {
         node.params = newParams;
       });
 
+      // Auto-connect if this node was orphaned (e.g. created before auto-connect existed)
+      const orphaned = nodes.some(n => n.type === typeName) &&
+        !connections.some(c => nodes.some(n => n.type === typeName && (n.id === c.from || n.id === c.to)));
+      if (orphaned) autoConnectChain();
+
       injectNodeCSS(typeName, fullDef.color);
       generatedEffectDefs.push(fullDef);
       saveGeneratedEffects();
       buildSidebar();
       renderAll();
-      return { ok: true, msg: `已热更新「${typeName}」特效，着色器与参数已实时生效。`, typeName };
+      return { ok: true, msg: orphaned
+        ? `已热更新「${typeName}」并自动连线，特效已实时生效。`
+        : `已热更新「${typeName}」特效，着色器与参数已实时生效。`, typeName };
     }
 
     // New effect
     EffectRegistry.register(fullDef);
-    compileEffectShader(shaderName);
+    const result = compileEffectShader(shaderName);
+    if (!result.ok) {
+      return { ok: false, msg: '着色器编译失败: ' + (result.error || '未知错误') };
+    }
     generatedEffectDefs.push(fullDef);
     saveGeneratedEffects();
     injectNodeCSS(typeName, fullDef.color);
     buildSidebar();
     addNode(typeName);
-    return { ok: true, msg: `已生成「${typeName}」特效并创建节点，可在左侧 AI 生成分类中找到。`, typeName };
+    autoConnectChain();
+    return { ok: true, msg: `已生成「${typeName}」特效并创建节点，已自动连线，可在左侧 AI 生成分类中找到。`, typeName };
   } catch (e) {
     return { ok: false, msg: '特效操作失败: ' + e.message };
   }
@@ -307,8 +342,9 @@ function tryLocalActions(text) {
     const types = findAllEffectTypes(text);
     if (types.length > 0) {
       types.forEach(t => addNode(t));
+      autoConnectChain();
       const names = types.map(t => '「' + (typeNameMap[t] || t) + '」').join('、');
-      return `好的，已创建 ${names} 节点，你可以在编辑区看到它们。`;
+      return `好的，已创建 ${names} 节点并自动连线，你可以在编辑区看到它们。`;
     }
   }
 
