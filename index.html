@@ -260,9 +260,295 @@ let animFrameId = null;
 // ── Base video element for effects processing ──────
 const origVideo = document.getElementById('orig-video');
 const fxCanvas = document.getElementById('fx-canvas');
-const fxCtx = fxCanvas.getContext('2d');
-const tmpCanvas = document.createElement('canvas');
-const tmpCtx = tmpCanvas.getContext('2d');
+
+// ── WebGL state ─────────────────────────────────────
+let gl = null, glReady = false;
+let quadVAO, videoTexture;
+let fbTextures = [], fb = [], fbWidth = 0, fbHeight = 0;
+let currentProgram = null;
+const programCache = {};
+
+// ── WebGL initialization ─────────────────────────────
+function initWebGL() {
+  gl = fxCanvas.getContext('webgl2', { preserveDrawingBuffer: true });
+  if (!gl) { console.warn('WebGL2 not available, using CPU fallback'); return false; }
+
+  // Fullscreen quad: position(2) + texCoord(2), standard mapping (bottom-left origin)
+  const vertices = new Float32Array([
+    -1, -1,  0, 0,
+     1, -1,  1, 0,
+    -1,  1,  0, 1,
+    -1,  1,  0, 1,
+     1, -1,  1, 0,
+     1,  1,  1, 1,
+  ]);
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+
+  quadVAO = gl.createVertexArray();
+  gl.bindVertexArray(quadVAO);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 16, 0);
+  gl.enableVertexAttribArray(1);
+  gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 16, 8);
+  gl.bindVertexArray(null);
+
+  // Video texture
+  videoTexture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+  glReady = true;
+  return true;
+}
+
+// ── Shader utilities ─────────────────────────────────
+const VS = `#version 300 es
+in vec2 a_position; in vec2 a_texCoord;
+out vec2 v_texCoord;
+void main() { gl_Position=vec4(a_position,0.,1.); v_texCoord=a_texCoord; }`;
+
+function compileShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    console.warn('Shader compile:', gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+
+function getProgram(name, fsSrc) {
+  if (programCache[name]) return programCache[name];
+  if (fsSrc) {
+    const vs = compileShader(gl.VERTEX_SHADER, VS);
+    const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
+    const p = gl.createProgram();
+    gl.attachShader(p, vs); gl.attachShader(p, fs);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.warn('Link error ('+name+'):', gl.getProgramInfoLog(p));
+    }
+    programCache[name] = p;
+  }
+  return programCache[name];
+}
+
+// ── Fragment shaders per effect ──────────────────────
+// Common header for all fragment shaders
+const FS_H = `#version 300 es
+precision highp float;
+in vec2 v_texCoord; out vec4 fragColor;
+uniform sampler2D u_tex; uniform vec2 u_res;`;
+
+const SHADERS = {
+  passthrough: FS_H+`void main(){fragColor=texture(u_tex,v_texCoord);}`,
+  blur: FS_H+`uniform float u_blur;
+void main(){vec2 d=vec2(u_blur)/u_res;vec4 c=vec4(0.);
+for(int x=-3;x<=3;x++)for(int y=-3;y<=3;y++)c+=texture(u_tex,v_texCoord+vec2(float(x),float(y))*d);
+fragColor=c/49.;}`,
+  brightness: FS_H+`uniform float u_brightness;
+void main(){vec4 c=texture(u_tex,v_texCoord);fragColor=vec4(c.rgb*u_brightness,c.a);}`,
+  contrast: FS_H+`uniform float u_contrast;
+void main(){vec4 c=texture(u_tex,v_texCoord);fragColor=vec4((c.rgb-.5)*u_contrast+.5,c.a);}`,
+  saturate: FS_H+`uniform float u_saturate;
+void main(){vec4 c=texture(u_tex,v_texCoord);float l=dot(c.rgb,vec3(.2126,.7152,.0722));fragColor=vec4(mix(vec3(l),c.rgb,u_saturate),c.a);}`,
+  'hue-rotate': FS_H+`uniform float u_hue;
+void main(){vec4 c=texture(u_tex,v_texCoord);float a=radians(u_hue);float cs=cos(a),sn=sin(a);
+mat3 m=mat3(.213+.787*cs-.213*sn,.213-.213*cs+.143*sn,.213-.213*cs-.787*sn,
+.715-.715*cs-.715*sn,.715+.285*cs+.140*sn,.715-.715*cs+.715*sn,
+.072-.072*cs+.928*sn,.072-.072*cs-.283*sn,.072+.928*cs+.072*sn);
+fragColor=vec4(m*c.rgb,c.a);}`,
+  sepia: FS_H+`uniform float u_sepia;
+void main(){vec4 c=texture(u_tex,v_texCoord);float g=dot(c.rgb,vec3(.299,.587,.114));
+vec3 s=vec3(g*1.2,g*.9,g*.7);fragColor=vec4(mix(c.rgb,s,u_sepia),c.a);}`,
+  grayscale: FS_H+`uniform float u_grayscale;
+void main(){vec4 c=texture(u_tex,v_texCoord);float g=dot(c.rgb,vec3(.299,.587,.114));fragColor=vec4(mix(c.rgb,vec3(g),u_grayscale),c.a);}`,
+  opacity: FS_H+`uniform float u_opacity;
+void main(){vec4 c=texture(u_tex,v_texCoord);fragColor=vec4(c.rgb,c.a*u_opacity);}`,
+  invert: FS_H+`uniform float u_invert;
+void main(){vec4 c=texture(u_tex,v_texCoord);fragColor=vec4(mix(c.rgb,1.-c.rgb,u_invert),c.a);}`,
+  vignette: FS_H+`uniform float u_vignette;
+void main(){vec4 c=texture(u_tex,v_texCoord);vec2 uv=v_texCoord-.5;float d=length(uv)*1.5;float v=smoothstep(.4,1.2,d)*u_vignette;fragColor=vec4(c.rgb*(1.-v),c.a);}`,
+  pixelate: FS_H+`uniform float u_pixelate;
+void main(){vec2 uv=v_texCoord;float s=max(1.,u_pixelate);vec2 b=floor(uv*u_res/s)*s/u_res;fragColor=texture(u_tex,b);}`,
+  sharpen: FS_H+`uniform float u_sharpen;
+void main(){vec2 t=1./u_res;vec4 c=texture(u_tex,v_texCoord);
+vec4 n=texture(u_tex,v_texCoord+vec2(0.,-t.y))+texture(u_tex,v_texCoord+vec2(0.,t.y))
++texture(u_tex,v_texCoord+vec2(-t.x,0.))+texture(u_tex,v_texCoord+vec2(t.x,0.));
+float a=(u_sharpen-1.)/4.;fragColor=vec4(clamp(c.rgb*(1.+a*4.)-n.rgb*a,0.,1.),c.a);}`,
+  flipH: FS_H+`void main(){fragColor=texture(u_tex,vec2(1.-v_texCoord.x,v_texCoord.y));}`,
+  grain: FS_H+`uniform float u_grain;uniform float u_time;
+float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec4 c=texture(u_tex,v_texCoord);float n=(rnd(v_texCoord*u_res+u_time)-.5)*u_grain;fragColor=vec4(c.rgb+n,c.a);}`,
+  chromatic: FS_H+`uniform float u_chromatic;
+void main(){float o=u_chromatic/u_res.x;
+float r=texture(u_tex,vec2(v_texCoord.x-o,v_texCoord.y)).r;
+float g=texture(u_tex,v_texCoord).g;
+float b=texture(u_tex,vec2(v_texCoord.x+o,v_texCoord.y)).b;
+fragColor=vec4(r,g,b,texture(u_tex,v_texCoord).a);}`,
+  glitch: FS_H+`uniform float u_glitch;uniform float u_time;
+float rnd(float x){return fract(sin(x*127.1)*43758.5453);}
+void main(){vec2 uv=v_texCoord;float slice=floor(uv.y*120.);
+float shift=rnd(slice+floor(u_time*30.))*u_glitch*.15*(rnd(slice+u_time)>0.85?1.:0.);
+fragColor=texture(u_tex,vec2(uv.x+shift,uv.y));}`,
+  scanlines: FS_H+`uniform float u_scanlines;
+void main(){vec4 c=texture(u_tex,v_texCoord);float s=sin(v_texCoord.y*u_res.y*3.14159)*.5+.5;float l=mix(1.,s*.6+.4,u_scanlines);fragColor=vec4(c.rgb*l,c.a);}`,
+  noisergb: FS_H+`uniform float u_noisergb;uniform float u_time;
+float rnd(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+void main(){vec4 c=texture(u_tex,v_texCoord);vec2 uv=v_texCoord*u_res;
+float nr=(rnd(uv+u_time)-.5)*u_noisergb*2.;
+float ng=(rnd(uv+u_time+17.))-.5*u_noisergb*2.;
+float nb=(rnd(uv+u_time+31.))-.5*u_noisergb*2.;
+fragColor=vec4(clamp(c.rgb+vec3(nr,ng,nb),0.,1.),c.a);}`,
+};
+
+// Map node type → shader name
+const nodeShaderMap = {
+  Blur:'blur', Brightness:'brightness', Contrast:'contrast', Saturation:'saturate',
+  HueRotate:'hue-rotate', Sepia:'sepia', Grayscale:'grayscale', Opacity:'opacity',
+  Invert:'invert', Vignette:'vignette', Pixelate:'pixelate', Sharpen:'sharpen',
+  FlipH:'flipH', Grain:'grain', Chromatic:'chromatic', Glitch:'glitch',
+  Scanlines:'scanlines', NoiseRGB:'noisergb'
+};
+
+// Ensure all shaders precompiled
+function precompileShaders() {
+  Object.entries(SHADERS).forEach(([name, src]) => getProgram(name, src));
+}
+
+// ── FBO management ───────────────────────────────────
+function ensureFBOs(w, h) {
+  if (fbWidth === w && fbHeight === h) return;
+  // Clean old
+  fbTextures.forEach(t => t && gl.deleteTexture(t));
+  fb.forEach(f => f && gl.deleteFramebuffer(f));
+  fbTextures = []; fb = [];
+
+  for (let i = 0; i < 2; i++) {
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    const fbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    fbTextures.push(tex); fb.push(fbo);
+  }
+  fbWidth = w; fbHeight = h;
+}
+
+// ── Render one effect pass ───────────────────────────
+function renderGLEffect(shaderName, params, inputTex, dstFbo, w, h, time) {
+  const prog = getProgram(shaderName);
+  gl.useProgram(prog);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dstFbo);
+  gl.viewport(0, 0, w, h);
+
+  // Uniforms
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_2D, inputTex);
+  gl.uniform1i(gl.getUniformLocation(prog, 'u_tex'), 0);
+  const resLoc = gl.getUniformLocation(prog, 'u_res');
+  if (resLoc) gl.uniform2f(resLoc, w, h);
+  const timeLoc = gl.getUniformLocation(prog, 'u_time');
+  if (timeLoc) gl.uniform1f(timeLoc, time);
+
+  // Effect uniforms
+  Object.entries(params).forEach(([key, val]) => {
+    const loc = gl.getUniformLocation(prog, 'u_' + key);
+    if (loc) gl.uniform1f(loc, val);
+  });
+  // Also set pixelate and pixelate-adjacent
+  if (shaderName === 'pixelate') {
+    const loc = gl.getUniformLocation(prog, 'u_pixelate');
+    if (loc) gl.uniform1f(loc, params.pixelate || 8);
+  }
+
+  gl.bindVertexArray(quadVAO);
+  gl.drawArrays(gl.TRIANGLES, 0, 6);
+}
+
+// ── WebGL render loop ────────────────────────────────
+function processFrameGL() {
+  const vw = origVideo.videoWidth || 0;
+  const vh = origVideo.videoHeight || 0;
+
+  if (vw > 0 && vh > 0) {
+    // Sync canvas & FBO size before rendering
+    if (fxCanvas.width !== vw || fxCanvas.height !== vh) {
+      fxCanvas.width = vw;
+      fxCanvas.height = vh;
+    }
+    ensureFBOs(vw, vh);
+
+    // Upload video to texture (flip Y: video is top-down, WebGL is bottom-up)
+    gl.bindTexture(gl.TEXTURE_2D, videoTexture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, origVideo);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+
+    const chain = getChain();
+    let srcTex = videoTexture;
+    let dstIdx = 0;
+    const time = performance.now() / 1000;
+
+    chain.forEach(node => {
+      const sn = nodeShaderMap[node.type];
+      if (!sn) return;
+      const uniforms = {};
+      (nodeDefs[node.type].params || []).forEach(p => {
+        uniforms[p.name] = node.params[p.name];
+      });
+      renderGLEffect(sn, uniforms, srcTex, fb[dstIdx], vw, vh, time);
+      srcTex = fbTextures[dstIdx];
+      dstIdx = 1 - dstIdx;
+    });
+
+    // Blit final result to canvas
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, fxCanvas.width, fxCanvas.height);
+    const finalProg = getProgram('passthrough');
+    gl.useProgram(finalProg);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.uniform1i(gl.getUniformLocation(finalProg, 'u_tex'), 0);
+    gl.bindVertexArray(quadVAO);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+  }
+
+  animFrameId = requestAnimationFrame(processFrameGL);
+}
+
+// ── Effect chain resolver ────────────────────────────
+function getChain() {
+  const outputNode = nodes.find(n => n.type === 'Output');
+  if (!outputNode) return [];
+  const chain = [];
+  let current = outputNode;
+  const visited = new Set();
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    if (current.type !== 'Output') chain.unshift(current);
+    const conn = connections.find(c => c.to === current.id);
+    if (!conn) {
+      if (current.type === 'Output') {
+        const srcConn = connections.find(c => c.to === outputNode.id);
+        if (srcConn) { current = nodes.find(n => n.id === srcConn.from); continue; }
+      }
+      break;
+    }
+    current = nodes.find(n => n.id === conn.from);
+  }
+  return chain;
+}
 
 // ── Node definitions ───────────────────────────────
 // category: 'source' | 'filter' (CSS filter) | 'canvas' (pixel manipulation) | 'output'
@@ -455,7 +741,6 @@ function finishConnect(nodeId, portType) {
   }
   connectingFrom = null;
   drawConnections();
-  applyEffects();
 }
 
 function deleteConnection(fromId, toId) {
@@ -476,7 +761,6 @@ function deleteNode(id) {
   connections = connections.filter(c => c.from !== id && c.to !== id);
   if (selectedNode && selectedNode.id === id) selectedNode = null;
   renderAll();
-  applyEffects();
 }
 
 // ── Param update ────────────────────────────────────
@@ -486,281 +770,7 @@ function updateParam(nodeId, paramName, value, unit) {
   node.params[paramName] = parseFloat(value);
   const valEl = document.getElementById('val-' + nodeId + '-' + paramName);
   if (valEl) valEl.textContent = value + unit;
-  applyEffects();
 }
-
-// ── Effects processing ──────────────────────────────
-function getChain() {
-  const outputNode = nodes.find(n => n.type === 'Output');
-  if (!outputNode) return [];
-  const chain = [];
-  let current = outputNode;
-  const visited = new Set();
-  while (current && !visited.has(current.id)) {
-    visited.add(current.id);
-    if (current.type !== 'Output') {
-      chain.unshift(current);
-    }
-    const conn = connections.find(c => c.to === current.id);
-    if (!conn) {
-      if (current.type === 'Output') {
-        const srcConn = connections.find(c => c.to === outputNode.id);
-        if (srcConn) { current = nodes.find(n => n.id === srcConn.from); continue; }
-      }
-      break;
-    }
-    current = nodes.find(n => n.id === conn.from);
-  }
-  return chain;
-}
-
-function getFilterString(chain) {
-  const filters = [];
-  chain.forEach(node => {
-    const def = nodeDefs[node.type];
-    if (!def || def.category !== 'filter') return;
-    def.params.forEach(p => {
-      const val = node.params[p.name];
-      if (val !== undefined) {
-        filters.push(`${p.name}(${val}${p.unit})`);
-      }
-    });
-  });
-  return filters.join(' ');
-}
-
-function applyEffects() {
-  // handled in processFrame
-}
-
-// ── Canvas effect implementations ────────────────────
-function applyVignette(ctx, w, h, intensity) {
-  const grad = ctx.createRadialGradient(w/2, h/2, Math.max(w,h)*0.25, w/2, h/2, Math.max(w,h)*0.75);
-  grad.addColorStop(0, 'rgba(0,0,0,0)');
-  grad.addColorStop(1, `rgba(0,0,0,${intensity})`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-}
-
-function applyPixelate(ctx, w, h, blockSize) {
-  if (blockSize < 2) return;
-  const sw = Math.max(1, Math.floor(w / blockSize));
-  const sh = Math.max(1, Math.floor(h / blockSize));
-  tmpCanvas.width = sw;
-  tmpCanvas.height = sh;
-  tmpCtx.imageSmoothingEnabled = false;
-  tmpCtx.drawImage(ctx.canvas, 0, 0, sw, sh);
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(tmpCanvas, 0, 0, w, h);
-  ctx.imageSmoothingEnabled = true;
-}
-
-function applySharpen(ctx, w, h, amount) {
-  const imageData = ctx.getImageData(0, 0, w, h);
-  const data = imageData.data;
-  const copy = new Uint8ClampedArray(data);
-  const k = [0,-1,0, -1,amount,-1, 0,-1,0]; // sharpen kernel
-  const kSum = amount - 4; // normalization (should be > 0)
-  if (kSum <= 0) return;
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
-      for (let c = 0; c < 4; c++) {
-        let val = 0;
-        for (let ky = -1; ky <= 1; ky++) {
-          for (let kx = -1; kx <= 1; kx++) {
-            val += copy[((y+ky)*w + (x+kx))*4 + c] * k[(ky+1)*3 + (kx+1)];
-          }
-        }
-        data[(y*w + x)*4 + c] = Math.min(255, Math.max(0, val / kSum));
-      }
-    }
-  }
-  ctx.putImageData(imageData, 0, 0);
-}
-
-function applyFlipH(ctx, w, h) {
-  tmpCanvas.width = w;
-  tmpCanvas.height = h;
-  tmpCtx.drawImage(ctx.canvas, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-  ctx.save();
-  ctx.scale(-1, 1);
-  ctx.drawImage(tmpCanvas, -w, 0);
-  ctx.restore();
-}
-
-// ── Noise / glitch effect implementations ────────────
-
-function applyGrain(ctx, w, h, intensity) {
-  if (intensity <= 0) return;
-  const imageData = ctx.getImageData(0, 0, w, h);
-  const data = imageData.data;
-  const len = data.length;
-  // Process every 2nd pixel for performance
-  const step = intensity < 0.3 ? 4 : intensity < 0.6 ? 3 : 2;
-  for (let i = 0; i < len; i += 4 * step) {
-    const noise = (Math.random() - 0.5) * 255 * intensity;
-    data[i]     = Math.min(255, Math.max(0, data[i] + noise));
-    data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
-    data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
-  }
-  ctx.putImageData(imageData, 0, 0);
-}
-
-function applyChromatic(ctx, w, h, offset) {
-  if (offset <= 0) return;
-  // Save current image to temp
-  tmpCanvas.width = w;
-  tmpCanvas.height = h;
-  tmpCtx.drawImage(ctx.canvas, 0, 0);
-
-  const imageData = ctx.getImageData(0, 0, w, h);
-  const srcData = tmpCtx.getImageData(0, 0, w, h);
-  const dst = imageData.data;
-  const src = srcData.data;
-
-  // Zero out all channels in dst
-  for (let i = 0; i < dst.length; i += 4) {
-    const x = (i / 4) % w;
-    const y = Math.floor((i / 4) / w);
-
-    // Red channel shifted left
-    const rx = Math.max(0, x - Math.floor(offset));
-    const ri = (y * w + rx) * 4;
-    dst[i] = src[ri];
-
-    // Green channel stays
-    dst[i + 1] = src[i + 1];
-
-    // Blue channel shifted right
-    const bx = Math.min(w - 1, x + Math.floor(offset));
-    const bi = (y * w + bx) * 4;
-    dst[i + 2] = src[bi + 2];
-
-    dst[i + 3] = src[i + 3];
-  }
-  ctx.putImageData(imageData, 0, 0);
-}
-
-function applyGlitch(ctx, w, h, intensity) {
-  if (intensity <= 0) return;
-  // Save to temp
-  tmpCanvas.width = w;
-  tmpCanvas.height = h;
-  tmpCtx.drawImage(ctx.canvas, 0, 0);
-
-  const slices = Math.floor(intensity * 20);
-  ctx.clearRect(0, 0, w, h);
-  for (let i = 0; i < slices; i++) {
-    const y = Math.floor(Math.random() * h);
-    const sliceH = Math.floor(Math.random() * h * 0.05) + 4;
-    const shiftX = (Math.random() - 0.5) * w * intensity * 0.6;
-    // Draw shifted slice
-    ctx.drawImage(tmpCanvas,
-      0, y, w, sliceH,
-      shiftX, y, w, sliceH
-    );
-    // Draw the reset of the frame normally
-    if (i === 0) {
-      ctx.drawImage(tmpCanvas, 0, 0);
-    }
-  }
-  // Actually, let me redo this more simply:
-  // Draw full image, then overlay shifted slices
-  ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(tmpCanvas, 0, 0);
-  for (let i = 0; i < slices; i++) {
-    const y = Math.floor(Math.random() * h);
-    const sliceH = Math.floor(Math.random() * h * 0.04) + 2;
-    const shiftX = (Math.random() - 0.5) * w * intensity * 0.5;
-    ctx.drawImage(tmpCanvas,
-      0, y, w, sliceH,
-      shiftX, y, w, sliceH
-    );
-  }
-}
-
-function applyScanlines(ctx, w, h, intensity) {
-  if (intensity <= 0) return;
-  ctx.fillStyle = `rgba(0,0,0,${intensity})`;
-  for (let y = 0; y < h; y += 3) {
-    ctx.fillRect(0, y, w, 1);
-  }
-}
-
-function applyNoiseRGB(ctx, w, h, intensity) {
-  if (intensity <= 0) return;
-  const imageData = ctx.getImageData(0, 0, w, h);
-  const data = imageData.data;
-  const len = data.length;
-  const step = intensity < 0.3 ? 4 : intensity < 0.6 ? 3 : 2;
-  for (let i = 0; i < len; i += 4 * step) {
-    // Independent RGB noise
-    data[i]     = Math.min(255, Math.max(0, data[i]     + (Math.random() - 0.5) * 255 * intensity * 1.5));
-    data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + (Math.random() - 0.5) * 255 * intensity * 1.5));
-    data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + (Math.random() - 0.5) * 255 * intensity * 1.5));
-  }
-  ctx.putImageData(imageData, 0, 0);
-}
-
-// ── Video playback & effects loop ───────────────────
-function processFrame() {
-  const vw = origVideo.videoWidth || 0;
-  const vh = origVideo.videoHeight || 0;
-  if (vw > 0 && vh > 0) {
-    if (fxCanvas.width !== vw || fxCanvas.height !== vh) {
-      fxCanvas.width = vw;
-      fxCanvas.height = vh;
-    }
-    const chain = getChain();
-    const filterStr = getFilterString(chain);
-
-    // Pass 1: draw video with CSS filters
-    fxCtx.filter = filterStr || 'none';
-    fxCtx.clearRect(0, 0, vw, vh);
-    fxCtx.drawImage(origVideo, 0, 0, vw, vh);
-    fxCtx.filter = 'none';
-
-    // Pass 2: apply canvas effects in chain order
-    chain.forEach(node => {
-      const def = nodeDefs[node.type];
-      if (!def || def.category !== 'canvas') return;
-      switch (node.type) {
-        case 'Vignette':
-          applyVignette(fxCtx, vw, vh, node.params.vignette);
-          break;
-        case 'Pixelate':
-          applyPixelate(fxCtx, vw, vh, node.params.pixelate);
-          break;
-        case 'Sharpen':
-          applySharpen(fxCtx, vw, vh, node.params.sharpen);
-          break;
-        case 'FlipH':
-          applyFlipH(fxCtx, vw, vh);
-          break;
-        case 'Grain':
-          applyGrain(fxCtx, vw, vh, node.params.grain);
-          break;
-        case 'Chromatic':
-          applyChromatic(fxCtx, vw, vh, node.params.chromatic);
-          break;
-        case 'Glitch':
-          applyGlitch(fxCtx, vw, vh, node.params.glitch);
-          break;
-        case 'Scanlines':
-          applyScanlines(fxCtx, vw, vh, node.params.scanlines);
-          break;
-        case 'NoiseRGB':
-          applyNoiseRGB(fxCtx, vw, vh, node.params.noisergb);
-          break;
-      }
-    });
-  }
-  animFrameId = requestAnimationFrame(processFrame);
-}
-
-// Frame loop runs continuously; draws when video has valid dimensions
 
 function loadLocalVideo(event) {
   const file = event.target.files[0];
@@ -1105,10 +1115,15 @@ function init() {
     renderAll();
   }, 100);
 
-  // Start frame processing loop (runs even when paused to show static frame)
-  fxCanvas.width = 320;
-  fxCanvas.height = 240;
-  animFrameId = requestAnimationFrame(processFrame);
+  // Initialize WebGL pipeline, precompile all shaders
+  if (initWebGL()) {
+    precompileShaders();
+    fxCanvas.width = 320;
+    fxCanvas.height = 240;
+    animFrameId = requestAnimationFrame(processFrameGL);
+  } else {
+    addChatMsg('ai', 'WebGL2 不可用，请使用支持 WebGL2 的浏览器。');
+  }
 
   // Enable drag & drop on video panels
   setupDragDrop();
