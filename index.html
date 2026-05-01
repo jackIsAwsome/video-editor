@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>视频特效编辑器 - Node-Based Video Effects</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #1a1a2e;
+  --panel-bg: #16213e;
+  --surface: #0f3460;
+  --accent: #e94560;
+  --accent2: #533483;
+  --text: #e0e0e0;
+  --text2: #a0a0b0;
+  --border: #2a2a4a;
+  --node-bg: #1e2a4a;
+  --port-in: #4fc3f7;
+  --port-out: #ffb74d;
+  --chat-user: #0f3460;
+  --chat-ai: #1a1a2e;
+}
+html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+
+/* Layout */
+#app { display: flex; flex-direction: column; height: 100%; }
+
+/* Top bar */
+#topbar { height: 40px; background: var(--panel-bg); border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 14px; gap: 10px; flex-shrink: 0; }
+#topbar h1 { font-size: 15px; font-weight: 600; }
+#topbar .sep { width: 1px; height: 22px; background: var(--border); }
+#topbar button { padding: 5px 12px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 12px; transition: all .15s; }
+#topbar button:hover { background: var(--accent); border-color: var(--accent); }
+
+#main { display: flex; flex: 1; min-height: 0; }
+
+/* Left sidebar — effects palette */
+#fx-sidebar { width: 185px; background: var(--panel-bg); border-right: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; flex-shrink: 0; display: flex; flex-direction: column; }
+#fx-sidebar .cat-header { padding: 9px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text2); cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.05); user-select: none; }
+#fx-sidebar .cat-header:hover { color: var(--text); background: rgba(255,255,255,0.03); }
+#fx-sidebar .cat-header .arrow { font-size: 9px; transition: transform .2s; }
+#fx-sidebar .cat-header.collapsed .arrow { transform: rotate(-90deg); }
+#fx-sidebar .cat-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+#fx-sidebar .cat-body.hidden { display: none; }
+#fx-sidebar .cat-body button { padding: 7px 10px; border: none; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; font-size: 12px; text-align: left; transition: all .12s; display: flex; align-items: center; gap: 6px; }
+#fx-sidebar .cat-body button:hover { background: var(--surface); }
+#fx-sidebar .cat-body button .icon { font-size: 13px; width: 20px; text-align: center; }
+
+/* Node editor */
+#node-editor-wrap { flex: 1; position: relative; overflow: hidden; background: radial-gradient(circle, #1a1a2e 0%, #111 100%); background-color: #1a1a2e; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 32px 32px; min-width: 0; }
+#node-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
+#node-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; }
+
+/* Chat sidebar */
+#chat-sidebar { width: 340px; background: var(--panel-bg); border-left: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+#chat-header { padding: 12px 16px; border-bottom: 1px solid var(--border); font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; }
+#chat-header .dot { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; }
+#chat-messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
+.chat-msg { max-width: 90%; padding: 10px 14px; border-radius: 12px; font-size: 13px; line-height: 1.5; }
+.chat-msg.user { align-self: flex-end; background: var(--chat-user); border-bottom-right-radius: 4px; }
+.chat-msg.ai { align-self: flex-start; background: var(--chat-ai); border-bottom-left-radius: 4px; border: 1px solid var(--border); }
+.chat-msg .time { font-size: 10px; color: var(--text2); margin-top: 4px; }
+#chat-input-wrap { padding: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+#chat-input-wrap input { flex: 1; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
+#chat-input-wrap input:focus { border-color: var(--accent); }
+#chat-input-wrap button { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--accent); color: #fff; cursor: pointer; font-size: 18px; display: flex; align-items: center; justify-content: center; }
+
+/* Bottom video panel */
+#video-panel { height: 180px; background: var(--panel-bg); border-top: 1px solid var(--border); display: flex; gap: 2px; flex-shrink: 0; }
+.video-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; cursor: pointer; background: #000; border-right: 1px solid var(--border); }
+.video-box:last-child { border-right: none; }
+.video-box .label { position: absolute; top: 6px; left: 10px; font-size: 11px; color: var(--text2); z-index: 5; pointer-events: none; }
+.video-box video, .video-box canvas { max-width: 100%; max-height: calc(100% - 24px); border-radius: 4px; object-fit: contain; }
+.video-box .hint { position: absolute; bottom: 4px; font-size: 10px; color: var(--text2); pointer-events: none; }
+
+/* Draggable popup video window */
+.video-popup { display: none; position: fixed; z-index: 100; min-width: 360px; min-height: 240px; background: #111; border: 1.5px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.6); overflow: hidden; resize: both; flex-direction: column; }
+.video-popup.show { display: flex; }
+.popup-titlebar { height: 32px; background: var(--panel-bg); display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 12px; cursor: move; user-select: none; flex-shrink: 0; }
+.popup-titlebar .title { font-size: 12px; font-weight: 600; color: var(--text); }
+.popup-titlebar .btns { display: flex; gap: 4px; }
+.popup-titlebar .btns button { width: 26px; height: 22px; border: none; border-radius: 4px; cursor: pointer; font-size: 14px; display: flex; align-items: center; justify-content: center; background: transparent; color: var(--text2); transition: all .12s; }
+.popup-titlebar .btns button:hover { background: rgba(255,255,255,.1); color: #fff; }
+.popup-titlebar .btns .close-btn:hover { background: var(--accent); }
+.popup-body { flex: 1; display: flex; align-items: center; justify-content: center; background: #000; min-height: 0; }
+.popup-body video, .popup-body canvas { max-width: 100%; max-height: 100%; object-fit: contain; }
+
+/* Node styles */
+.node { position: absolute; min-width: 160px; background: var(--node-bg); border: 1.5px solid var(--border); border-radius: 10px; cursor: grab; user-select: none; transition: box-shadow .15s; }
+.node:active { cursor: grabbing; }
+.node.selected { border-color: var(--accent); box-shadow: 0 0 12px rgba(233,68,96,.3); }
+.node-header { padding: 8px 14px; font-size: 12px; font-weight: 700; border-radius: 8px 8px 0 0; display: flex; align-items: center; gap: 6px; }
+.node-header .icon { font-size: 14px; }
+.node-body { padding: 8px 14px 12px; }
+.node-body input[type=range] { width: 100%; accent-color: var(--accent); }
+.node-body label { font-size: 11px; color: var(--text2); display: block; margin-bottom: 2px; }
+.node-body .value { font-size: 11px; color: var(--text); float: right; }
+
+.node-type-source .node-header { background: #1b5e20; }
+.node-type-output .node-header { background: #b71c1c; }
+.node-type-Blur .node-header { background: #1565c0; }
+.node-type-Brightness .node-header { background: #e65100; }
+.node-type-Contrast .node-header { background: #6a1b9a; }
+.node-type-Saturation .node-header { background: #4a148c; }
+.node-type-HueRotate .node-header { background: #004d40; }
+.node-type-Sepia .node-header { background: #3e2723; }
+.node-type-Grayscale .node-header { background: #546e7a; }
+.node-type-Opacity .node-header { background: #37474f; }
+.node-type-Invert .node-header { background: #263238; }
+.node-type-Vignette .node-header { background: #311b92; }
+.node-type-Pixelate .node-header { background: #00695c; }
+.node-type-Sharpen .node-header { background: #bf360c; }
+.node-type-FlipH .node-header { background: #1a237e; }
+.node-type-Grain .node-header { background: #4e342e; }
+.node-type-Chromatic .node-header { background: #880e4f; }
+.node-type-Glitch .node-header { background: #3e0000; }
+.node-type-Scanlines .node-header { background: #263238; }
+.node-type-NoiseRGB .node-header { background: #4527a0; }
+
+/* Ports */
+.port { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); position: absolute; top: 50%; transform: translateY(-50%); cursor: crosshair; z-index: 10; transition: all .15s; }
+.port:hover { transform: translateY(-50%) scale(1.3); }
+.port.in { left: -7px; background: var(--port-in); }
+.port.out { right: -7px; background: var(--port-out); }
+.port.highlight { box-shadow: 0 0 10px #fff; }
+
+/* Context menu */
+#ctx-menu { display: none; position: fixed; z-index: 200; background: var(--panel-bg); border: 1px solid var(--border); border-radius: 8px; padding: 4px 0; min-width: 160px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+#ctx-menu .item { padding: 8px 16px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
+#ctx-menu .item:hover { background: var(--surface); }
+#ctx-menu .divider { height: 1px; background: var(--border); margin: 4px 0; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Top bar -->
+  <div id="topbar">
+    <h1>🎬 Video Effects Editor</h1>
+    <span class="sep"></span>
+    <button onclick="document.getElementById('file-input').click()" style="background:#1565c0;border-color:#1565c0;">📁 选择本地视频</button>
+    <button onclick="exportProject()">💾 导出工程</button>
+    <button onclick="document.getElementById('project-file-input').click()">📥 导入工程</button>
+    <input type="file" id="file-input" accept="video/*" style="display:none" onchange="loadLocalVideo(event)">
+    <input type="file" id="project-file-input" accept=".json" style="display:none" onchange="importProject(event)">
+  </div>
+
+  <!-- Main area -->
+  <div id="main">
+    <!-- Left sidebar — effects palette -->
+    <div id="fx-sidebar">
+      <div class="cat-header" onclick="toggleCategory(this)"><span>📋 基本节点</span><span class="arrow">▼</span></div>
+      <div class="cat-body">
+        <button onclick="addNode('VideoSource')"><span class="icon">📹</span>视频源</button>
+        <button onclick="addNode('Output')"><span class="icon">📤</span>输出</button>
+      </div>
+
+      <div class="cat-header" onclick="toggleCategory(this)"><span>🎨 CSS 滤镜</span><span class="arrow">▼</span></div>
+      <div class="cat-body">
+        <button onclick="addNode('Blur')"><span class="icon">🔵</span>模糊</button>
+        <button onclick="addNode('Brightness')"><span class="icon">☀️</span>亮度</button>
+        <button onclick="addNode('Contrast')"><span class="icon">◑</span>对比度</button>
+        <button onclick="addNode('Saturation')"><span class="icon">🌈</span>饱和度</button>
+        <button onclick="addNode('HueRotate')"><span class="icon">🎨</span>色相旋转</button>
+        <button onclick="addNode('Sepia')"><span class="icon">🟤</span>怀旧</button>
+        <button onclick="addNode('Grayscale')"><span class="icon">⬜</span>灰阶</button>
+        <button onclick="addNode('Opacity')"><span class="icon">👁️</span>透明度</button>
+        <button onclick="addNode('Invert')"><span class="icon">🔲</span>反相</button>
+      </div>
+
+      <div class="cat-header" onclick="toggleCategory(this)"><span>🖼️ Canvas 特效</span><span class="arrow">▼</span></div>
+      <div class="cat-body">
+        <button onclick="addNode('Vignette')"><span class="icon">🌑</span>暗角</button>
+        <button onclick="addNode('Pixelate')"><span class="icon">🔲</span>像素化</button>
+        <button onclick="addNode('Sharpen')"><span class="icon">🔺</span>锐化</button>
+        <button onclick="addNode('FlipH')"><span class="icon">↔️</span>水平翻转</button>
+        <button onclick="addNode('Grain')"><span class="icon">📺</span>电影颗粒</button>
+        <button onclick="addNode('Chromatic')"><span class="icon">🌈</span>色差</button>
+        <button onclick="addNode('Glitch')"><span class="icon">⚡</span>故障</button>
+        <button onclick="addNode('Scanlines')"><span class="icon">📟</span>扫描线</button>
+        <button onclick="addNode('NoiseRGB')"><span class="icon">✨</span>彩色噪波</button>
+      </div>
+    </div>
+
+    <!-- Node editor -->
+    <div id="node-editor-wrap" ondragover="event.preventDefault()">
+      <svg id="node-canvas"></svg>
+      <div id="node-layer"></div>
+    </div>
+
+    <!-- Chat sidebar -->
+    <div id="chat-sidebar">
+      <div id="chat-header"><span class="dot"></span> AI 助手</div>
+      <div id="chat-messages">
+        <div class="chat-msg ai">
+          你好！我是视频特效助手。你可以问我关于特效组合的建议，或者让我帮你调整参数。<br>
+          <span class="time">刚刚</span>
+        </div>
+      </div>
+      <div id="chat-input-wrap">
+        <input type="text" id="chat-input" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChat()">
+        <button onclick="sendChat()">➤</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Video preview panel -->
+  <div id="video-panel">
+    <div class="video-box" id="orig-box" ondblclick="toggleEnlarge('orig')">
+      <span class="label">原始视频</span>
+      <video id="orig-video" src="" loop controls></video>
+      <span class="hint">双击放大 · 拖入视频文件</span>
+    </div>
+    <div class="video-box" id="fx-box" ondblclick="toggleEnlarge('fx')">
+      <span class="label">特效预览（实时）</span>
+      <canvas id="fx-canvas"></canvas>
+      <span class="hint">双击放大 · 拖入视频文件</span>
+    </div>
+  </div>
+</div>
+
+<!-- Draggable popup: original video -->
+<div id="popup-orig" class="video-popup">
+  <div class="popup-titlebar" onmousedown="startDragPopup(event, 'orig')">
+    <span class="title">原始视频</span>
+    <span class="btns">
+      <button onclick="toggleEnlarge('orig')" class="close-btn" title="关闭">✕</button>
+    </span>
+  </div>
+  <div class="popup-body" ondblclick="toggleEnlarge('orig')"></div>
+</div>
+
+<!-- Draggable popup: effects preview -->
+<div id="popup-fx" class="video-popup">
+  <div class="popup-titlebar" onmousedown="startDragPopup(event, 'fx')">
+    <span class="title">特效预览</span>
+    <span class="btns">
+      <button onclick="toggleEnlarge('fx')" class="close-btn" title="关闭">✕</button>
+    </span>
+  </div>
+  <div class="popup-body" ondblclick="toggleEnlarge('fx')"></div>
+</div>
+
+<!-- Context menu -->
+<div id="ctx-menu"></div>
+
+<script>
+// ── State ──────────────────────────────────────────
+let nodes = [];
+let connections = [];
+let nextId = 1;
+let selectedNode = null;
+let connectingFrom = null; // {nodeId, port}
+let dragNode = null;
+let dragOffset = { x: 0, y: 0 };
+let panOffset = { x: 0, y: 0 };
+function isPopupOpen(which) { return document.getElementById('popup-' + which).classList.contains('show'); }
+let animFrameId = null;
+
+// ── Base video element for effects processing ──────
+const origVideo = document.getElementById('orig-video');
+const fxCanvas = document.getElementById('fx-canvas');
+const fxCtx = fxCanvas.getContext('2d');
+const tmpCanvas = document.createElement('canvas');
+const tmpCtx = tmpCanvas.getContext('2d');
+
+// ── Node definitions ───────────────────────────────
+// category: 'source' | 'filter' (CSS filter) | 'canvas' (pixel manipulation) | 'output'
+const nodeDefs = {
+  VideoSource:  { category:'source', icon:'📹', color:'#1b5e20', inputs:[], outputs:['视频'], params:[] },
+  Blur:         { category:'filter', icon:'🔵', color:'#1565c0', inputs:['输入'], outputs:['输出'], params:[{name:'blur', label:'模糊半径', min:0, max:20, step:0.5, default:4, unit:'px'}] },
+  Brightness:   { category:'filter', icon:'☀️', color:'#e65100', inputs:['输入'], outputs:['输出'], params:[{name:'brightness', label:'亮度', min:0.5, max:3, step:0.01, default:1.2, unit:''}] },
+  Contrast:     { category:'filter', icon:'◑', color:'#6a1b9a', inputs:['输入'], outputs:['输出'], params:[{name:'contrast', label:'对比度', min:0.5, max:3, step:0.01, default:1.3, unit:''}] },
+  Saturation:   { category:'filter', icon:'🌈', color:'#4a148c', inputs:['输入'], outputs:['输出'], params:[{name:'saturate', label:'饱和度', min:0, max:3, step:0.01, default:1.5, unit:''}] },
+  HueRotate:    { category:'filter', icon:'🎨', color:'#004d40', inputs:['输入'], outputs:['输出'], params:[{name:'hue-rotate', label:'色相旋转', min:0, max:360, step:1, default:90, unit:'deg'}] },
+  Sepia:        { category:'filter', icon:'🟤', color:'#3e2723', inputs:['输入'], outputs:['输出'], params:[{name:'sepia', label:'怀旧强度', min:0, max:1, step:0.01, default:0.7, unit:''}] },
+  Grayscale:    { category:'filter', icon:'⬜', color:'#546e7a', inputs:['输入'], outputs:['输出'], params:[{name:'grayscale', label:'灰度强度', min:0, max:1, step:0.01, default:0.8, unit:''}] },
+  Opacity:      { category:'filter', icon:'👁️', color:'#37474f', inputs:['输入'], outputs:['输出'], params:[{name:'opacity', label:'不透明度', min:0, max:1, step:0.01, default:0.7, unit:''}] },
+  Invert:       { category:'filter', icon:'🔲', color:'#263238', inputs:['输入'], outputs:['输出'], params:[{name:'invert', label:'反相强度', min:0, max:1, step:0.01, default:0.8, unit:''}] },
+  Vignette:     { category:'canvas', icon:'🌑', color:'#311b92', inputs:['输入'], outputs:['输出'], params:[{name:'vignette', label:'暗角强度', min:0, max:1, step:0.01, default:0.7, unit:''}] },
+  Pixelate:     { category:'canvas', icon:'🔲', color:'#00695c', inputs:['输入'], outputs:['输出'], params:[{name:'pixelate', label:'像素大小', min:2, max:40, step:1, default:8, unit:'px'}] },
+  Sharpen:      { category:'canvas', icon:'🔺', color:'#bf360c', inputs:['输入'], outputs:['输出'], params:[{name:'sharpen', label:'锐化强度', min:1, max:9, step:0.5, default:5, unit:''}] },
+  FlipH:        { category:'canvas', icon:'↔️', color:'#1a237e', inputs:['输入'], outputs:['输出'], params:[] },
+  Grain:        { category:'canvas', icon:'📺', color:'#4e342e', inputs:['输入'], outputs:['输出'], params:[{name:'grain', label:'颗粒强度', min:0, max:1, step:0.01, default:0.3, unit:''}] },
+  Chromatic:    { category:'canvas', icon:'🌈', color:'#880e4f', inputs:['输入'], outputs:['输出'], params:[{name:'chromatic', label:'色差偏移', min:0, max:10, step:0.5, default:3, unit:'px'}] },
+  Glitch:       { category:'canvas', icon:'⚡', color:'#1b0000', inputs:['输入'], outputs:['输出'], params:[{name:'glitch', label:'故障强度', min:0, max:1, step:0.01, default:0.4, unit:''}] },
+  Scanlines:    { category:'canvas', icon:'📟', color:'#263238', inputs:['输入'], outputs:['输出'], params:[{name:'scanlines', label:'扫描线强度', min:0, max:1, step:0.01, default:0.4, unit:''}] },
+  NoiseRGB:     { category:'canvas', icon:'✨', color:'#311b92', inputs:['输入'], outputs:['输出'], params:[{name:'noisergb', label:'噪波强度', min:0, max:1, step:0.01, default:0.25, unit:''}] },
+  Output:       { category:'output', icon:'📤', color:'#b71c1c', inputs:['输入'], outputs:[], params:[] },
+};
+
+// ── Add node ────────────────────────────────────────
+function addNode(type) {
+  const def = nodeDefs[type];
+  const wrap = document.getElementById('node-editor-wrap');
+  const rect = wrap.getBoundingClientRect();
+  const x = rect.width / 2 - 80 + (Math.random() - 0.5) * 200 - panOffset.x;
+  const y = rect.height / 2 - 50 + (Math.random() - 0.5) * 200 - panOffset.y;
+
+  const node = {
+    id: nextId++,
+    type,
+    x, y,
+    params: {}
+  };
+  // Init default param values
+  (def.params || []).forEach(p => {
+    node.params[p.name] = p.default;
+  });
+
+  nodes.push(node);
+  renderAll();
+}
+
+// ── Render node DOM ─────────────────────────────────
+function renderNode(node) {
+  const def = nodeDefs[node.type];
+  let oldEl = document.getElementById('node-' + node.id);
+  if (oldEl) oldEl.remove();
+
+  const el = document.createElement('div');
+  el.className = 'node node-type-' + (def.inputs.length === 0 ? 'source' : def.outputs.length === 0 ? 'output' : node.type);
+  el.id = 'node-' + node.id;
+  el.style.left = node.x + 'px';
+  el.style.top = node.y + 'px';
+  el.innerHTML = `
+    <div class="node-header"><span class="icon">${def.icon}</span>${node.type}</div>
+    <div class="node-body">
+      ${(def.params || []).map(p => `
+        <label>${p.label} <span class="value" id="val-${node.id}-${p.name}">${node.params[p.name]}${p.unit}</span></label>
+        <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}"
+          oninput="updateParam(${node.id}, '${p.name}', this.value, '${p.unit}')">
+      `).join('')}
+    </div>
+  `;
+
+  // Ports
+  (def.inputs || []).forEach((name, i) => {
+    const port = document.createElement('div');
+    port.className = 'port in';
+    port.style.top = (28 + i * 22) + 'px';
+    port.title = name;
+    port.addEventListener('mousedown', e => { e.stopPropagation(); startConnect(node.id, 'in'); });
+    port.addEventListener('mouseup', e => { e.stopPropagation(); finishConnect(node.id, 'in'); });
+    el.appendChild(port);
+  });
+  (def.outputs || []).forEach((name, i) => {
+    const port = document.createElement('div');
+    port.className = 'port out';
+    port.style.top = (28 + i * 22) + 'px';
+    port.title = name;
+    port.addEventListener('mousedown', e => { e.stopPropagation(); startConnect(node.id, 'out'); });
+    port.addEventListener('mouseup', e => { e.stopPropagation(); finishConnect(node.id, 'out'); });
+    el.appendChild(port);
+  });
+
+  // Drag
+  el.addEventListener('mousedown', e => {
+    if (e.target.classList.contains('port')) return;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'LABEL') return;
+    if (e.button !== 0) return;
+    selectNode(node);
+    dragNode = node;
+    dragOffset.x = e.clientX - node.x;
+    dragOffset.y = e.clientY - node.y;
+  });
+
+  el.addEventListener('dblclick', () => {
+    deleteNode(node.id);
+  });
+
+  // Right-click context menu
+  el.addEventListener('contextmenu', e => {
+    e.preventDefault();
+    e.stopPropagation();
+    selectNode(node);
+    showCtxMenu(e.clientX, e.clientY, node.id);
+  });
+
+  document.getElementById('node-layer').appendChild(el);
+}
+
+// ── Render all ──────────────────────────────────────
+function renderAll() {
+  document.getElementById('node-layer').innerHTML = '';
+  nodes.forEach(n => renderNode(n));
+  drawConnections();
+}
+
+// ── Connections drawing (SVG) ───────────────────────
+function getPortPos(nodeId, portType) {
+  const el = document.getElementById('node-' + nodeId);
+  const nodeEl = el ? el : null;
+  if (!nodeEl) {
+    const n = nodes.find(nd => nd.id === nodeId);
+    return n ? { x: n.x + (portType === 'out' ? 170 : -7), y: n.y + 35 } : { x: 0, y: 0 };
+  }
+  const nodeRect = nodeEl.getBoundingClientRect();
+  const wrapRect = document.getElementById('node-editor-wrap').getBoundingClientRect();
+  const port = nodeEl.querySelector('.port.' + portType);
+  if (port) {
+    const pr = port.getBoundingClientRect();
+    return {
+      x: pr.left - wrapRect.left + pr.width / 2,
+      y: pr.top - wrapRect.top + pr.height / 2
+    };
+  }
+  return { x: nodeRect.left - wrapRect.left + (portType === 'out' ? nodeRect.width : 0), y: nodeRect.top - wrapRect.top + 35 };
+}
+
+function drawConnections() {
+  const svg = document.getElementById('node-canvas');
+  const wrap = document.getElementById('node-editor-wrap');
+  svg.setAttribute('viewBox', `0 0 ${wrap.clientWidth} ${wrap.clientHeight}`);
+  svg.style.width = wrap.clientWidth + 'px';
+  svg.style.height = wrap.clientHeight + 'px';
+
+  let html = '';
+  // Draw temp connection line while dragging
+  if (connectingFrom) {
+    const pos = getPortPos(connectingFrom.nodeId, 'out');
+    html += `<line x1="${pos.x}" y1="${pos.y}" x2="${connectingFrom.mx}" y2="${connectingFrom.my}" stroke="#ffb74d" stroke-width="2" stroke-dasharray="6,4"/>`;
+  }
+
+  connections.forEach((c, idx) => {
+    const fromPos = getPortPos(c.from, 'out');
+    const toPos = getPortPos(c.to, 'in');
+    const cx1 = fromPos.x + 50, cx2 = toPos.x - 50;
+    html += `<path d="M${fromPos.x},${fromPos.y} C${cx1},${fromPos.y} ${cx2},${toPos.y} ${toPos.x},${toPos.y}"
+      stroke="#ffb74d" stroke-width="3" fill="none" stroke-linecap="round"
+      style="pointer-events:stroke;cursor:pointer;"
+      data-from="${c.from}" data-to="${c.to}"
+      onclick="deleteConnection(${c.from},${c.to})"/>`;
+  });
+  svg.innerHTML = html;
+}
+
+// ── Connection logic ────────────────────────────────
+function startConnect(nodeId, portType) {
+  if (portType === 'out') {
+    connectingFrom = { nodeId, port: portType, mx: 0, my: 0 };
+  }
+}
+
+function finishConnect(nodeId, portType) {
+  if (!connectingFrom) return;
+  if (connectingFrom.nodeId === nodeId) { connectingFrom = null; drawConnections(); return; }
+  if (connectingFrom.port === 'out' && portType === 'in') {
+    // Remove existing connection TO this input
+    connections = connections.filter(c => !(c.to === nodeId));
+    connections.push({ from: connectingFrom.nodeId, to: nodeId });
+  } else if (connectingFrom.port === 'in' && portType === 'out') {
+    connections = connections.filter(c => !(c.to === connectingFrom.nodeId));
+    connections.push({ from: nodeId, to: connectingFrom.nodeId });
+  }
+  connectingFrom = null;
+  drawConnections();
+  applyEffects();
+}
+
+function deleteConnection(fromId, toId) {
+  event.stopPropagation();
+  connections = connections.filter(c => !(c.from === fromId && c.to === toId));
+  drawConnections();
+}
+
+// ── Select / Delete node ────────────────────────────
+function selectNode(node) {
+  document.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
+  selectedNode = node;
+  document.getElementById('node-' + node.id)?.classList.add('selected');
+}
+
+function deleteNode(id) {
+  nodes = nodes.filter(n => n.id !== id);
+  connections = connections.filter(c => c.from !== id && c.to !== id);
+  if (selectedNode && selectedNode.id === id) selectedNode = null;
+  renderAll();
+  applyEffects();
+}
+
+// ── Param update ────────────────────────────────────
+function updateParam(nodeId, paramName, value, unit) {
+  const node = nodes.find(n => n.id === nodeId);
+  if (!node) return;
+  node.params[paramName] = parseFloat(value);
+  const valEl = document.getElementById('val-' + nodeId + '-' + paramName);
+  if (valEl) valEl.textContent = value + unit;
+  applyEffects();
+}
+
+// ── Effects processing ──────────────────────────────
+function getChain() {
+  const outputNode = nodes.find(n => n.type === 'Output');
+  if (!outputNode) return [];
+  const chain = [];
+  let current = outputNode;
+  const visited = new Set();
+  while (current && !visited.has(current.id)) {
+    visited.add(current.id);
+    if (current.type !== 'Output') {
+      chain.unshift(current);
+    }
+    const conn = connections.find(c => c.to === current.id);
+    if (!conn) {
+      if (current.type === 'Output') {
+        const srcConn = connections.find(c => c.to === outputNode.id);
+        if (srcConn) { current = nodes.find(n => n.id === srcConn.from); continue; }
+      }
+      break;
+    }
+    current = nodes.find(n => n.id === conn.from);
+  }
+  return chain;
+}
+
+function getFilterString(chain) {
+  const filters = [];
+  chain.forEach(node => {
+    const def = nodeDefs[node.type];
+    if (!def || def.category !== 'filter') return;
+    def.params.forEach(p => {
+      const val = node.params[p.name];
+      if (val !== undefined) {
+        filters.push(`${p.name}(${val}${p.unit})`);
+      }
+    });
+  });
+  return filters.join(' ');
+}
+
+function applyEffects() {
+  // handled in processFrame
+}
+
+// ── Canvas effect implementations ────────────────────
+function applyVignette(ctx, w, h, intensity) {
+  const grad = ctx.createRadialGradient(w/2, h/2, Math.max(w,h)*0.25, w/2, h/2, Math.max(w,h)*0.75);
+  grad.addColorStop(0, 'rgba(0,0,0,0)');
+  grad.addColorStop(1, `rgba(0,0,0,${intensity})`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+}
+
+function applyPixelate(ctx, w, h, blockSize) {
+  if (blockSize < 2) return;
+  const sw = Math.max(1, Math.floor(w / blockSize));
+  const sh = Math.max(1, Math.floor(h / blockSize));
+  tmpCanvas.width = sw;
+  tmpCanvas.height = sh;
+  tmpCtx.imageSmoothingEnabled = false;
+  tmpCtx.drawImage(ctx.canvas, 0, 0, sw, sh);
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(tmpCanvas, 0, 0, w, h);
+  ctx.imageSmoothingEnabled = true;
+}
+
+function applySharpen(ctx, w, h, amount) {
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  const copy = new Uint8ClampedArray(data);
+  const k = [0,-1,0, -1,amount,-1, 0,-1,0]; // sharpen kernel
+  const kSum = amount - 4; // normalization (should be > 0)
+  if (kSum <= 0) return;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      for (let c = 0; c < 4; c++) {
+        let val = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            val += copy[((y+ky)*w + (x+kx))*4 + c] * k[(ky+1)*3 + (kx+1)];
+          }
+        }
+        data[(y*w + x)*4 + c] = Math.min(255, Math.max(0, val / kSum));
+      }
+    }
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function applyFlipH(ctx, w, h) {
+  tmpCanvas.width = w;
+  tmpCanvas.height = h;
+  tmpCtx.drawImage(ctx.canvas, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.save();
+  ctx.scale(-1, 1);
+  ctx.drawImage(tmpCanvas, -w, 0);
+  ctx.restore();
+}
+
+// ── Noise / glitch effect implementations ────────────
+
+function applyGrain(ctx, w, h, intensity) {
+  if (intensity <= 0) return;
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  const len = data.length;
+  // Process every 2nd pixel for performance
+  const step = intensity < 0.3 ? 4 : intensity < 0.6 ? 3 : 2;
+  for (let i = 0; i < len; i += 4 * step) {
+    const noise = (Math.random() - 0.5) * 255 * intensity;
+    data[i]     = Math.min(255, Math.max(0, data[i] + noise));
+    data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + noise));
+    data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + noise));
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function applyChromatic(ctx, w, h, offset) {
+  if (offset <= 0) return;
+  // Save current image to temp
+  tmpCanvas.width = w;
+  tmpCanvas.height = h;
+  tmpCtx.drawImage(ctx.canvas, 0, 0);
+
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const srcData = tmpCtx.getImageData(0, 0, w, h);
+  const dst = imageData.data;
+  const src = srcData.data;
+
+  // Zero out all channels in dst
+  for (let i = 0; i < dst.length; i += 4) {
+    const x = (i / 4) % w;
+    const y = Math.floor((i / 4) / w);
+
+    // Red channel shifted left
+    const rx = Math.max(0, x - Math.floor(offset));
+    const ri = (y * w + rx) * 4;
+    dst[i] = src[ri];
+
+    // Green channel stays
+    dst[i + 1] = src[i + 1];
+
+    // Blue channel shifted right
+    const bx = Math.min(w - 1, x + Math.floor(offset));
+    const bi = (y * w + bx) * 4;
+    dst[i + 2] = src[bi + 2];
+
+    dst[i + 3] = src[i + 3];
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+function applyGlitch(ctx, w, h, intensity) {
+  if (intensity <= 0) return;
+  // Save to temp
+  tmpCanvas.width = w;
+  tmpCanvas.height = h;
+  tmpCtx.drawImage(ctx.canvas, 0, 0);
+
+  const slices = Math.floor(intensity * 20);
+  ctx.clearRect(0, 0, w, h);
+  for (let i = 0; i < slices; i++) {
+    const y = Math.floor(Math.random() * h);
+    const sliceH = Math.floor(Math.random() * h * 0.05) + 4;
+    const shiftX = (Math.random() - 0.5) * w * intensity * 0.6;
+    // Draw shifted slice
+    ctx.drawImage(tmpCanvas,
+      0, y, w, sliceH,
+      shiftX, y, w, sliceH
+    );
+    // Draw the reset of the frame normally
+    if (i === 0) {
+      ctx.drawImage(tmpCanvas, 0, 0);
+    }
+  }
+  // Actually, let me redo this more simply:
+  // Draw full image, then overlay shifted slices
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(tmpCanvas, 0, 0);
+  for (let i = 0; i < slices; i++) {
+    const y = Math.floor(Math.random() * h);
+    const sliceH = Math.floor(Math.random() * h * 0.04) + 2;
+    const shiftX = (Math.random() - 0.5) * w * intensity * 0.5;
+    ctx.drawImage(tmpCanvas,
+      0, y, w, sliceH,
+      shiftX, y, w, sliceH
+    );
+  }
+}
+
+function applyScanlines(ctx, w, h, intensity) {
+  if (intensity <= 0) return;
+  ctx.fillStyle = `rgba(0,0,0,${intensity})`;
+  for (let y = 0; y < h; y += 3) {
+    ctx.fillRect(0, y, w, 1);
+  }
+}
+
+function applyNoiseRGB(ctx, w, h, intensity) {
+  if (intensity <= 0) return;
+  const imageData = ctx.getImageData(0, 0, w, h);
+  const data = imageData.data;
+  const len = data.length;
+  const step = intensity < 0.3 ? 4 : intensity < 0.6 ? 3 : 2;
+  for (let i = 0; i < len; i += 4 * step) {
+    // Independent RGB noise
+    data[i]     = Math.min(255, Math.max(0, data[i]     + (Math.random() - 0.5) * 255 * intensity * 1.5));
+    data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + (Math.random() - 0.5) * 255 * intensity * 1.5));
+    data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + (Math.random() - 0.5) * 255 * intensity * 1.5));
+  }
+  ctx.putImageData(imageData, 0, 0);
+}
+
+// ── Video playback & effects loop ───────────────────
+function processFrame() {
+  const vw = origVideo.videoWidth || 0;
+  const vh = origVideo.videoHeight || 0;
+  if (vw > 0 && vh > 0) {
+    if (fxCanvas.width !== vw || fxCanvas.height !== vh) {
+      fxCanvas.width = vw;
+      fxCanvas.height = vh;
+    }
+    const chain = getChain();
+    const filterStr = getFilterString(chain);
+
+    // Pass 1: draw video with CSS filters
+    fxCtx.filter = filterStr || 'none';
+    fxCtx.clearRect(0, 0, vw, vh);
+    fxCtx.drawImage(origVideo, 0, 0, vw, vh);
+    fxCtx.filter = 'none';
+
+    // Pass 2: apply canvas effects in chain order
+    chain.forEach(node => {
+      const def = nodeDefs[node.type];
+      if (!def || def.category !== 'canvas') return;
+      switch (node.type) {
+        case 'Vignette':
+          applyVignette(fxCtx, vw, vh, node.params.vignette);
+          break;
+        case 'Pixelate':
+          applyPixelate(fxCtx, vw, vh, node.params.pixelate);
+          break;
+        case 'Sharpen':
+          applySharpen(fxCtx, vw, vh, node.params.sharpen);
+          break;
+        case 'FlipH':
+          applyFlipH(fxCtx, vw, vh);
+          break;
+        case 'Grain':
+          applyGrain(fxCtx, vw, vh, node.params.grain);
+          break;
+        case 'Chromatic':
+          applyChromatic(fxCtx, vw, vh, node.params.chromatic);
+          break;
+        case 'Glitch':
+          applyGlitch(fxCtx, vw, vh, node.params.glitch);
+          break;
+        case 'Scanlines':
+          applyScanlines(fxCtx, vw, vh, node.params.scanlines);
+          break;
+        case 'NoiseRGB':
+          applyNoiseRGB(fxCtx, vw, vh, node.params.noisergb);
+          break;
+      }
+    });
+  }
+  animFrameId = requestAnimationFrame(processFrame);
+}
+
+// Frame loop runs continuously; draws when video has valid dimensions
+
+function loadLocalVideo(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  origVideo.src = url;
+  origVideo.load();
+  addChatMsg('ai', `已加载本地视频: ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）。点击视频播放按钮开始播放。`);
+  // Reset file input so the same file can be re-selected
+  event.target.value = '';
+}
+
+// ── Drag & drop video ────────────────────────────────
+function setupDragDrop() {
+  const boxes = document.querySelectorAll('.video-box');
+  boxes.forEach(box => {
+    box.addEventListener('dragover', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      box.style.boxShadow = 'inset 0 0 0 3px #e94560';
+    });
+    box.addEventListener('dragleave', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      box.style.boxShadow = '';
+    });
+    box.addEventListener('drop', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      box.style.boxShadow = '';
+      const file = e.dataTransfer.files[0];
+      if (!file || !file.type.startsWith('video/')) {
+        addChatMsg('ai', '请拖入视频文件。');
+        return;
+      }
+      const url = URL.createObjectURL(file);
+      origVideo.src = url;
+      origVideo.load();
+      addChatMsg('ai', `已加载视频: ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）。点击播放按钮开始。`);
+    });
+  });
+}
+
+// ── Draggable popup video windows ────────────────────
+let popupDrag = null; // { which, sx, sy }
+
+function startDragPopup(e, which) {
+  if (e.target.tagName === 'BUTTON') return;
+  const popup = document.getElementById('popup-' + which);
+  popupDrag = { which, sx: e.clientX - popup.offsetLeft, sy: e.clientY - popup.offsetTop };
+  e.preventDefault();
+}
+
+document.addEventListener('mousemove', e => {
+  if (popupDrag) {
+    const popup = document.getElementById('popup-' + popupDrag.which);
+    popup.style.left = (e.clientX - popupDrag.sx) + 'px';
+    popup.style.top = (e.clientY - popupDrag.sy) + 'px';
+  }
+});
+
+document.addEventListener('mouseup', () => { popupDrag = null; });
+
+function toggleEnlarge(which) {
+  const popup = document.getElementById('popup-' + which);
+  const body = popup.querySelector('.popup-body');
+  const isOpen = popup.classList.contains('show');
+
+  if (isOpen) {
+    // Close — restore element to bottom panel
+    popup.classList.remove('show');
+    if (which === 'orig') {
+      origVideo.style.maxWidth = '';
+      origVideo.style.maxHeight = '';
+      document.getElementById('orig-box').appendChild(origVideo);
+    } else {
+      fxCanvas.style.maxWidth = '';
+      fxCanvas.style.maxHeight = '';
+      document.getElementById('fx-box').appendChild(fxCanvas);
+    }
+  } else {
+    // Open in popup
+    if (which === 'orig') {
+      body.appendChild(origVideo);
+      origVideo.style.maxWidth = '100%';
+      origVideo.style.maxHeight = '100%';
+    } else {
+      body.appendChild(fxCanvas);
+      fxCanvas.style.maxWidth = '100%';
+      fxCanvas.style.maxHeight = '100%';
+    }
+    // Position: offset so both popups don't overlap
+    if (!popup.style.left) {
+      const offsetX = which === 'fx' ? 60 : -60;
+      popup.style.left = Math.max(30, (window.innerWidth - 640) / 2 + offsetX) + 'px';
+      popup.style.top = Math.max(30, (window.innerHeight - 420) / 2) + 'px';
+    }
+    popup.style.width = '640px';
+    popup.style.height = '400px';
+    popup.classList.add('show');
+  }
+}
+
+// ── Chat ────────────────────────────────────────────
+function sendChat() {
+  const input = document.getElementById('chat-input');
+  const msg = input.value.trim();
+  if (!msg) return;
+  addChatMsg('user', msg);
+  input.value = '';
+
+  // Simulate AI response
+  setTimeout(() => {
+    const responses = [
+      '这是一个好主意！你可以尝试添加"模糊"+"亮度"的组合来营造梦幻效果。',
+      '建议从视频源节点开始，依次连接特效节点，最后连接到输出节点。',
+      '试试调整饱和度参数，让画面色彩更鲜艳。',
+      '色相旋转可以创造出非常有趣的颜色偏移效果。',
+      '如果你想要复古风格，可以尝试"怀旧"+"对比度"的组合。',
+      '模糊效果配合亮度调整可以做出很好的背景虚化。',
+      '节点式编辑的优势在于可以灵活组合各种特效，试试不同的排列顺序。',
+    ];
+    addChatMsg('ai', responses[Math.floor(Math.random() * responses.length)]);
+  }, 600 + Math.random() * 800);
+}
+
+function addChatMsg(role, text) {
+  const container = document.getElementById('chat-messages');
+  const el = document.createElement('div');
+  el.className = 'chat-msg ' + role;
+  const now = new Date();
+  el.innerHTML = text + `<br><span class="time">${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}</span>`;
+  container.appendChild(el);
+  container.scrollTop = container.scrollHeight;
+}
+
+// ── Mouse events for node editor ────────────────────
+document.addEventListener('mousemove', e => {
+  if (dragNode) {
+    dragNode.x = e.clientX - dragOffset.x;
+    dragNode.y = e.clientY - dragOffset.y;
+    const el = document.getElementById('node-' + dragNode.id);
+    if (el) {
+      el.style.left = dragNode.x + 'px';
+      el.style.top = dragNode.y + 'px';
+    }
+    drawConnections();
+  }
+  if (connectingFrom) {
+    connectingFrom.mx = e.clientX;
+    connectingFrom.my = e.clientY;
+    drawConnections();
+  }
+});
+
+document.addEventListener('mouseup', e => {
+  dragNode = null;
+});
+
+// ── Context menu ─────────────────────────────────────
+function showCtxMenu(x, y, nodeId) {
+  const menu = document.getElementById('ctx-menu');
+  const node = nodeId ? nodes.find(n => n.id === nodeId) : null;
+  let html = '';
+  if (node) {
+    html += `<div class="item" onclick="duplicateNode(${node.id});hideCtxMenu()">📋 复制节点</div>`;
+    html += `<div class="item" onclick="disconnectNode(${node.id});hideCtxMenu()">🔌 断开所有连接</div>`;
+    html += `<div class="divider"></div>`;
+    html += `<div class="item" onclick="deleteNode(${node.id});hideCtxMenu()">🗑️ 删除节点</div>`;
+  } else {
+    html += `<div class="item" onclick="addNode('Blur');hideCtxMenu()">🔵 添加模糊</div>`;
+    html += `<div class="item" onclick="addNode('Brightness');hideCtxMenu()">☀️ 添加亮度</div>`;
+    html += `<div class="item" onclick="addNode('Contrast');hideCtxMenu()">◑ 添加对比度</div>`;
+    html += `<div class="item" onclick="addNode('Saturation');hideCtxMenu()">🌈 添加饱和度</div>`;
+    html += `<div class="item" onclick="addNode('HueRotate');hideCtxMenu()">🎨 添加色相</div>`;
+    html += `<div class="item" onclick="addNode('Grayscale');hideCtxMenu()">⬜ 添加灰阶</div>`;
+    html += `<div class="item" onclick="addNode('Opacity');hideCtxMenu()">👁️ 添加透明度</div>`;
+    html += `<div class="item" onclick="addNode('Vignette');hideCtxMenu()">🌑 添加暗角</div>`;
+    html += `<div class="item" onclick="addNode('Pixelate');hideCtxMenu()">🔲 添加像素化</div>`;
+    html += `<div class="item" onclick="addNode('Sharpen');hideCtxMenu()">🔺 添加锐化</div>`;
+    html += `<div class="item" onclick="addNode('FlipH');hideCtxMenu()">↔️ 添加翻转</div>`;
+    html += `<div class="item" onclick="addNode('Grain');hideCtxMenu()">📺 添加电影颗粒</div>`;
+    html += `<div class="item" onclick="addNode('Chromatic');hideCtxMenu()">🌈 添加色差</div>`;
+    html += `<div class="item" onclick="addNode('Glitch');hideCtxMenu()">⚡ 添加故障</div>`;
+    html += `<div class="item" onclick="addNode('Scanlines');hideCtxMenu()">📟 添加扫描线</div>`;
+    html += `<div class="item" onclick="addNode('NoiseRGB');hideCtxMenu()">✨ 添加彩色噪波</div>`;
+  }
+  menu.innerHTML = html;
+  menu.style.display = 'block';
+  menu.style.left = Math.min(x, window.innerWidth - 180) + 'px';
+  menu.style.top = Math.min(y, window.innerHeight - 200) + 'px';
+}
+
+function hideCtxMenu() {
+  document.getElementById('ctx-menu').style.display = 'none';
+}
+
+function duplicateNode(id) {
+  const node = nodes.find(n => n.id === id);
+  if (!node) return;
+  const newNode = {
+    id: nextId++,
+    type: node.type,
+    x: node.x + 40,
+    y: node.y + 40,
+    params: { ...node.params }
+  };
+  nodes.push(newNode);
+  renderAll();
+}
+
+function disconnectNode(id) {
+  connections = connections.filter(c => c.from !== id && c.to !== id);
+  renderAll();
+}
+
+document.addEventListener('click', hideCtxMenu);
+
+// Click on empty area to deselect & right-click ctx menu
+const editorWrap = document.getElementById('node-editor-wrap');
+editorWrap.addEventListener('mousedown', e => {
+  if (e.target === document.getElementById('node-editor-wrap') || e.target === document.getElementById('node-canvas')) {
+    document.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
+    selectedNode = null;
+  }
+});
+
+// Right-click on empty editor area to add nodes
+editorWrap.addEventListener('contextmenu', e => {
+  if (e.target === editorWrap || e.target === document.getElementById('node-canvas')) {
+    e.preventDefault();
+    showCtxMenu(e.clientX, e.clientY, null);
+  }
+});
+
+// Delete key to remove selected node
+document.addEventListener('keydown', e => {
+  if (e.key === 'Delete' || e.key === 'Backspace') {
+    if (selectedNode && document.activeElement === document.body) {
+      deleteNode(selectedNode.id);
+    }
+  }
+  if (e.key === 'Escape') {
+    connectingFrom = null;
+    drawConnections();
+    if (isPopupOpen('orig')) toggleEnlarge('orig');
+    if (isPopupOpen('fx')) toggleEnlarge('fx');
+  }
+});
+
+// ── Resize handler ──────────────────────────────────
+window.addEventListener('resize', () => {
+  drawConnections();
+});
+
+// ── Sidebar category toggle ─────────────────────────
+function toggleCategory(header) {
+  header.classList.toggle('collapsed');
+  const body = header.nextElementSibling;
+  body.classList.toggle('hidden');
+}
+
+// ── Export / Import project ─────────────────────────
+function exportProject() {
+  const project = {
+    version: 1,
+    nodes: nodes.map(n => ({ id: n.id, type: n.type, x: n.x, y: n.y, params: { ...n.params } })),
+    connections: connections.map(c => ({ from: c.from, to: c.to })),
+    nextId: nextId,
+    videoSrc: origVideo.src || ''
+  };
+  const json = JSON.stringify(project, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'video-effects-project-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+  URL.revokeObjectURL(url);
+  addChatMsg('ai', '工程已导出。包含 ' + nodes.length + ' 个节点和 ' + connections.length + ' 条连线。');
+}
+
+function importProject(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    try {
+      const project = JSON.parse(e.target.result);
+      if (!project.nodes || !project.connections) throw new Error('Invalid format');
+
+      // Clear current state
+      nodes = [];
+      connections = [];
+      nextId = project.nextId || 1;
+
+      // Restore nodes
+      project.nodes.forEach(n => {
+        if (!nodeDefs[n.type]) return; // skip unknown node types
+        nodes.push({
+          id: n.id,
+          type: n.type,
+          x: n.x,
+          y: n.y,
+          params: { ...n.params }
+        });
+      });
+
+      // Restore connections
+      project.connections.forEach(c => {
+        connections.push({ from: c.from, to: c.to });
+      });
+
+      renderAll();
+
+      // Restore video source
+      if (project.videoSrc) {
+        origVideo.src = project.videoSrc;
+        origVideo.load();
+      }
+
+      addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点和 ' + connections.length + ' 条连线。');
+    } catch (err) {
+      addChatMsg('ai', '导入失败：文件格式不正确。');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+// ── Init ────────────────────────────────────────────
+function init() {
+  // Add default nodes
+  addNode('VideoSource');
+  setTimeout(() => addNode('Output'), 50);
+  // Position them nicely
+  setTimeout(() => {
+    const src = nodes.find(n => n.type === 'VideoSource');
+    const out = nodes.find(n => n.type === 'Output');
+    if (src) { src.x = 120; src.y = 280; }
+    if (out) { out.x = 580; out.y = 280; }
+    renderAll();
+  }, 100);
+
+  // Start frame processing loop (runs even when paused to show static frame)
+  fxCanvas.width = 320;
+  fxCanvas.height = 240;
+  animFrameId = requestAnimationFrame(processFrame);
+
+  // Enable drag & drop on video panels
+  setupDragDrop();
+}
+
+init();
+</script>
+</body>
+</html>
