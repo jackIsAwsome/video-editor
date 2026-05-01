@@ -70,6 +70,28 @@ function init() {
 
   // Enable drag & drop on video panels
   setupDragDrop();
+
+  // Click video boxes to toggle play/pause
+  document.getElementById('fx-box').addEventListener('click', () => {
+    if (origVideo.src) {
+      origVideo.paused ? origVideo.play().catch(() => {}) : origVideo.pause();
+    }
+  });
+  document.getElementById('orig-box').addEventListener('click', () => {
+    if (origVideo.src) {
+      origVideo.paused ? origVideo.play().catch(() => {}) : origVideo.pause();
+    }
+  });
+  document.getElementById('popup-fx').querySelector('.popup-body').addEventListener('click', () => {
+    if (origVideo.src) {
+      origVideo.paused ? origVideo.play().catch(() => {}) : origVideo.pause();
+    }
+  });
+  document.getElementById('popup-orig').querySelector('.popup-body').addEventListener('click', () => {
+    if (origVideo.src) {
+      origVideo.paused ? origVideo.play().catch(() => {}) : origVideo.pause();
+    }
+  });
 }
 
 init();
