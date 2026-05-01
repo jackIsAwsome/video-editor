@@ -369,11 +369,13 @@ function tryLocalActions(text) {
 // ── API Key ────────────────────────────────────────
 
 function getApiKey() {
-  return localStorage.getItem('deepseek_api_key') || '';
+  if (!currentUser) return '';
+  return localStorage.getItem('user_' + currentUser + '_api_key') || '';
 }
 
 function setApiKey(key) {
-  localStorage.setItem('deepseek_api_key', key.trim());
+  if (!currentUser) return;
+  localStorage.setItem('user_' + currentUser + '_api_key', key.trim());
 }
 
 function getTime() {
