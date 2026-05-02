@@ -9,7 +9,9 @@
       "Bash(node --check \"D:/work1/video-editor/effects/noise-rgb.js\")",
       "Bash(node --check \"D:/work1/video-editor/js/chat.js\")",
       "Bash(node --check \"D:/work1/video-editor/css/style.css\")",
-      "Bash(node --check \"D:/work1/video-editor/js/video.js\")"
+      "Bash(node --check \"D:/work1/video-editor/js/video.js\")",
+      "Bash(node --check \"D:/work1/video-editor/effects/motion-trail.js\")",
+      "Bash(node --check \"D:/work1/video-editor/js/engine.js\")"
     ]
   }
 }

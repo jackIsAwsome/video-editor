@@ -90,7 +90,7 @@ function exportProject() {
   const genEffects = generatedEffectDefs.map(d => ({
     type: d.type, category: d.category, icon: d.icon, color: d.color,
     inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
-    params: d.params, shader: d.shader
+    params: d.params, shader: d.shader, renderSrc: d.renderSrc || null
   }));
   const project = {
     version: 2,

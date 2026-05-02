@@ -187,9 +187,24 @@ function processFrameGL(video, canvas, getChainFn) {
       const def = EffectRegistry.nodeDefs()[node.type];
       const uniforms = {};
       (def.params || []).forEach(p => { uniforms[p.name] = node.params[p.name]; });
-      renderGLEffect(sn, uniforms, srcTex, fb[dstIdx], vw, vh, time);
-      srcTex = fbTextures[dstIdx];
-      dstIdx = 1 - dstIdx;
+
+      const renderFn = EffectRegistry.getRender(node.type);
+      if (renderFn) {
+        // Effect has its own render logic — delegate everything
+        const ctx = {
+          gl, inputTex: srcTex, width: vw, height: vh, time,
+          params: uniforms, shaderName: sn,
+          fb, fbTextures,
+          renderPass: (u, inTex, dstFbo) => renderGLEffect(sn, u, inTex, dstFbo, vw, vh, time)
+        };
+        dstIdx = renderFn(ctx) % 2;
+        srcTex = fbTextures[dstIdx];
+      } else {
+        // Generic path: single-pass shader (default for simple effects)
+        renderGLEffect(sn, uniforms, srcTex, fb[dstIdx], vw, vh, time);
+        srcTex = fbTextures[dstIdx];
+        dstIdx = 1 - dstIdx;
+      }
     });
 
     // Blit final to canvas

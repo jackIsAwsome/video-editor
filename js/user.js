@@ -65,7 +65,7 @@ function saveUserEffects(defs) {
   const toSave = defs.map(d => ({
     type: d.type, category: d.category, icon: d.icon, color: d.color,
     inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
-    params: d.params, shader: d.shader
+    params: d.params, shader: d.shader, renderSrc: d.renderSrc || null
   }));
   localStorage.setItem('user_' + currentUser + '_effects', JSON.stringify(toSave));
 }

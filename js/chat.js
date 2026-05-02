@@ -86,6 +86,7 @@ function shareEffect(type) {
     type: def.type, category: def.category, icon: def.icon, color: def.color,
     inputs: def.inputs, outputs: def.outputs, shaderName: def.shaderName,
     params: def.params, shader: def.shader,
+    renderSrc: def.renderSrc || null,
     sharedBy: currentUser,
     sharedAt: Date.now()
   };
@@ -249,6 +250,7 @@ function registerGeneratedEffect(def) {
     outputs: def.outputs || ['输出'],
     shaderName: shaderName,
     shader: def.shader,
+    renderSrc: def.renderSrc || null,
     params: (def.params || []).map(p => ({
       name: p.name || 'param',
       label: p.label || p.name || '参数',
@@ -562,6 +564,12 @@ GLSL 着色器规范：
 - 重要：params 中的每个参数，你必须在着色器中显式声明 uniform，如 params 有 {"name":"speed","label":"速度",...}，则着色器必须写 "uniform float u_speed;"，否则会编译失败
 - 着色器内容：只写你需要的 uniform 声明（如 u_speed）和 void main()函数体，不要写 #version、precision、in/out 等（会自动添加）
 - type 必须是唯一的英文名，category 用 "filter"，icon 用一个 emoji
+- 如果你的特效需要多次绘制（如残影、拖尾、回声），在 JSON 中添加 "renderSrc" 字段。renderSrc 是 JS 代码字符串，编译为 function(ctx) 执行。ctx 提供:
+  ctx.inputTex(输入纹理), ctx.width/ctx.height(帧尺寸), ctx.time(秒), ctx.params(参数值对象)
+  ctx.fb([fbo0,fbo1]), ctx.fbTextures([tex0,tex1])
+  ctx.renderPass(uniforms, inTex, dstFbo) — 用当前特效着色器绘制一次
+  返回值是最终输出所在的 fbTextures 索引（0 或 1）
+  示例: "var p=6,u={decay:ctx.params.decay,pass:0};ctx.renderPass(u,ctx.inputTex,ctx.fb[0]);for(var i=1;i<p;i++){u.pass=i;ctx.renderPass(u,ctx.fbTextures[(i-1)&1],ctx.fb[i&1]);}return(p-1)&1;"
 
 ## 修改已有生成特效
 当用户要求修改之前生成的特效（如"把鱼眼强度改成0到10"、"给发光效果加个颜色参数"），使用 [GEN_EFFECT] 标签，type 字段写原来的类型名。系统会识别为热更新：自动替换着色器、更新参数定义、刷新所有同类型节点，无需手动删除重建。

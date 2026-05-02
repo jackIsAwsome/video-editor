@@ -12,9 +12,16 @@ uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;`;
   return {
     register(def) {
       if (def.shader && !def.shader.startsWith('#version')) {
-        // Strip redundant built-in uniform declarations that FS_HEADER already provides
         def.shader = def.shader.replace(/\buniform\s+(float|sampler2D|vec2)\s+u_(tex|res|time)\s*;\s*/g, '');
         def.shader = FS_HEADER + def.shader;
+      }
+      // Compile renderSrc string into render function (for AI-generated / serialized effects)
+      if (def.renderSrc && !def.render) {
+        try {
+          def.render = new Function('ctx', def.renderSrc);
+        } catch (e) {
+          console.warn('Failed to compile renderSrc for', def.type, e);
+        }
       }
       list.push(def);
     },
@@ -39,6 +46,16 @@ uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;`;
         };
       });
       return defs;
+    },
+
+    getRender(type) {
+      const e = list.find(e => e.type === type);
+      return e ? e.render : null;
+    },
+
+    getRenderSrc(type) {
+      const e = list.find(e => e.type === type);
+      return e ? e.renderSrc : null;
     },
 
     shaders() {
