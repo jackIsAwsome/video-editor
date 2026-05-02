@@ -15,13 +15,14 @@ uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;`;
         def.shader = def.shader.replace(/\buniform\s+(float|sampler2D|vec2)\s+u_(tex|res|time)\s*;\s*/g, '');
         def.shader = FS_HEADER + def.shader;
       }
-      // Compile renderSrc string into render function (for AI-generated / serialized effects)
+      // Compile renderSrc string into render function
       if (def.renderSrc && !def.render) {
-        try {
-          def.render = new Function('ctx', def.renderSrc);
-        } catch (e) {
-          console.warn('Failed to compile renderSrc for', def.type, e);
-        }
+        try { def.render = new Function('ctx', def.renderSrc); }
+        catch (e) { console.warn('Failed to compile renderSrc for', def.type, e); }
+      }
+      // Normalize geometry vertices to Float32Array
+      if (def.geometry && Array.isArray(def.geometry.vertices)) {
+        def.geometry.vertices = new Float32Array(def.geometry.vertices);
       }
       list.push(def);
     },
@@ -56,6 +57,16 @@ uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;`;
     getRenderSrc(type) {
       const e = list.find(e => e.type === type);
       return e ? e.renderSrc : null;
+    },
+
+    getVS(shaderName) {
+      const e = list.find(e => e.shaderName === shaderName);
+      return e ? e.vs : null;
+    },
+
+    getGeometry(shaderName) {
+      const e = list.find(e => e.shaderName === shaderName);
+      return e ? e.geometry : null;
     },
 
     shaders() {

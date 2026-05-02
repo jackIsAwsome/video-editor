@@ -65,7 +65,15 @@ function saveUserEffects(defs) {
   const toSave = defs.map(d => ({
     type: d.type, category: d.category, icon: d.icon, color: d.color,
     inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
-    params: d.params, shader: d.shader, renderSrc: d.renderSrc || null
+    params: d.params, shader: d.shader, renderSrc: d.renderSrc || null,
+    vs: d.vs || null,
+    geometry: d.geometry ? {
+      vertices: Array.from(d.geometry.vertices || []),
+      attributes: d.geometry.attributes,
+      stride: d.geometry.stride,
+      vertexCount: d.geometry.vertexCount,
+      drawMode: d.geometry.drawMode
+    } : null
   }));
   localStorage.setItem('user_' + currentUser + '_effects', JSON.stringify(toSave));
 }

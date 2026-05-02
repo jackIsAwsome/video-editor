@@ -87,6 +87,14 @@ function shareEffect(type) {
     inputs: def.inputs, outputs: def.outputs, shaderName: def.shaderName,
     params: def.params, shader: def.shader,
     renderSrc: def.renderSrc || null,
+    vs: def.vs || null,
+    geometry: def.geometry ? {
+      vertices: Array.from(def.geometry.vertices || []),
+      attributes: def.geometry.attributes,
+      stride: def.geometry.stride,
+      vertexCount: def.geometry.vertexCount,
+      drawMode: def.geometry.drawMode
+    } : null,
     sharedBy: currentUser,
     sharedAt: Date.now()
   };
@@ -251,6 +259,8 @@ function registerGeneratedEffect(def) {
     shaderName: shaderName,
     shader: def.shader,
     renderSrc: def.renderSrc || null,
+    vs: def.vs || null,
+    geometry: def.geometry || null,
     params: (def.params || []).map(p => ({
       name: p.name || 'param',
       label: p.label || p.name || '参数',
@@ -570,6 +580,8 @@ GLSL 着色器规范：
   ctx.renderPass(uniforms, inTex, dstFbo) — 用当前特效着色器绘制一次
   返回值是最终输出所在的 fbTextures 索引（0 或 1）
   示例: "var p=6,u={decay:ctx.params.decay,pass:0};ctx.renderPass(u,ctx.inputTex,ctx.fb[0]);for(var i=1;i<p;i++){u.pass=i;ctx.renderPass(u,ctx.fbTextures[(i-1)&1],ctx.fb[i&1]);}return(p-1)&1;"
+- 如果需要自定义顶点着色器，在 JSON 中添加 "vs" 字段（GLSL ES 3.00 顶点着色器源码）。默认使用全屏四边形顶点着色器。
+- 如果需要自定义几何体（如点精灵、线段等），在 JSON 中添加 "geometry" 字段：{"vertices":[x,y,u,v,...],"attributes":[{"location":0,"size":2,"type":"FLOAT","offset":0},...],"stride":16,"vertexCount":6,"drawMode":"TRIANGLES"}。drawMode 可选: TRIANGLES, POINTS, LINES, LINE_STRIP, TRIANGLE_STRIP, TRIANGLE_FAN。
 
 ## 修改已有生成特效
 当用户要求修改之前生成的特效（如"把鱼眼强度改成0到10"、"给发光效果加个颜色参数"），使用 [GEN_EFFECT] 标签，type 字段写原来的类型名。系统会识别为热更新：自动替换着色器、更新参数定义、刷新所有同类型节点，无需手动删除重建。

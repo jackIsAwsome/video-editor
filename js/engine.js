@@ -13,6 +13,7 @@ out vec2 v_texCoord;
 void main() { gl_Position=vec4(a_position,0.,1.); v_texCoord=a_texCoord; }`;
 
 let lastShaderError = '';
+const geometryCache = {}; // shaderName → { vao, vertexCount, drawMode }
 
 function compileShader(type, src) {
   const s = gl.createShader(type);
@@ -29,7 +30,8 @@ function getProgram(name, fsSrc) {
   if (programCache[name]) return programCache[name];
   if (fsSrc) {
     lastShaderError = '';
-    const vs = compileShader(gl.VERTEX_SHADER, VS);
+    const vsSrc = EffectRegistry.getVS(name) || VS;
+    const vs = compileShader(gl.VERTEX_SHADER, vsSrc);
     const fs = compileShader(gl.FRAGMENT_SHADER, fsSrc);
     if (lastShaderError) { gl.deleteShader(vs); gl.deleteShader(fs); return null; }
     const p = gl.createProgram();
@@ -46,6 +48,30 @@ function getProgram(name, fsSrc) {
     programCache[name] = p;
   }
   return programCache[name];
+}
+
+const DRAW_MODES = { TRIANGLES: 4, POINTS: 0, LINES: 1, LINE_STRIP: 3, TRIANGLE_STRIP: 5, TRIANGLE_FAN: 6 };
+
+function ensureGeometry(shaderName) {
+  if (geometryCache[shaderName]) return geometryCache[shaderName];
+  const geo = EffectRegistry.getGeometry(shaderName);
+  if (!geo) {
+    geometryCache[shaderName] = { vao: quadVAO, vertexCount: 6, drawMode: gl.TRIANGLES };
+    return geometryCache[shaderName];
+  }
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const vbo = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+  gl.bufferData(gl.ARRAY_BUFFER, geo.vertices, gl.STATIC_DRAW);
+  geo.attributes.forEach(attr => {
+    gl.enableVertexAttribArray(attr.location);
+    gl.vertexAttribPointer(attr.location, attr.size, gl.FLOAT, false, geo.stride, attr.offset);
+  });
+  gl.bindVertexArray(null);
+  const drawMode = DRAW_MODES[geo.drawMode] || gl.TRIANGLES;
+  geometryCache[shaderName] = { vao, vertexCount: geo.vertexCount, drawMode };
+  return geometryCache[shaderName];
 }
 
 function initWebGL(canvas) {
@@ -100,6 +126,7 @@ function compileEffectShader(name, force) {
   if (force && programCache[name]) {
     gl.deleteProgram(programCache[name]);
     delete programCache[name];
+    if (geometryCache[name]) { delete geometryCache[name]; }
   }
   lastShaderError = '';
   const prog = getProgram(name, src);
@@ -155,8 +182,9 @@ function renderGLEffect(shaderName, params, inputTex, dstFbo, w, h, time) {
     if (loc) gl.uniform1f(loc, val);
   });
 
-  gl.bindVertexArray(quadVAO);
-  gl.drawArrays(gl.TRIANGLES, 0, 6);
+  const geo = ensureGeometry(shaderName);
+  gl.bindVertexArray(geo.vao);
+  gl.drawArrays(geo.drawMode, 0, geo.vertexCount);
 }
 
 function processFrameGL(video, canvas, getChainFn) {
