@@ -640,6 +640,118 @@ function saveSettings() {
   }
 }
 
+// ── @ Mention: select effect in chat ──────────────────
+
+let mentionVisible = false;
+let mentionIndex = -1;
+let mentionQuery = '';
+
+function getMentionableEffects() {
+  const list = [];
+  const seen = new Set();
+  EffectRegistry.all().forEach(e => {
+    if (!seen.has(e.type)) { list.push({ type: e.type, icon: e.icon || '🎬', source: 'builtin' }); seen.add(e.type); }
+  });
+  if (typeof generatedEffectDefs !== 'undefined') {
+    generatedEffectDefs.forEach(e => {
+      if (!seen.has(e.type)) { list.push({ type: e.type, icon: e.icon || '🤖', source: 'gen' }); seen.add(e.type); }
+    });
+  }
+  return list;
+}
+
+function showMentionList() {
+  let el = document.getElementById('mention-list');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'mention-list';
+    document.getElementById('chat-input-wrap').appendChild(el);
+  }
+  const all = getMentionableEffects();
+  const filtered = mentionQuery
+    ? all.filter(e => e.type.toLowerCase().includes(mentionQuery.toLowerCase()))
+    : all;
+  if (filtered.length === 0) { el.style.display = 'none'; mentionVisible = false; return; }
+  mentionIndex = Math.min(mentionIndex, filtered.length - 1);
+  el.innerHTML = filtered.map((e, i) => `<div class="mention-item${i === mentionIndex ? ' active' : ''}" data-type="${e.type}" data-idx="${i}"><span class="mention-icon">${e.icon}</span>${e.type}</div>`).join('');
+  el.style.display = 'block';
+  mentionVisible = true;
+
+  // Click handler
+  el.querySelectorAll('.mention-item').forEach(item => {
+    item.addEventListener('mousedown', e => {
+      e.preventDefault();
+      insertMention(item.dataset.type);
+    });
+  });
+}
+
+function hideMentionList() {
+  const el = document.getElementById('mention-list');
+  if (el) el.style.display = 'none';
+  mentionVisible = false;
+  mentionIndex = -1;
+  mentionQuery = '';
+}
+
+function insertMention(type) {
+  const input = document.getElementById('chat-input');
+  let val = input.value;
+  const atIdx = val.lastIndexOf('@');
+  val = val.slice(0, atIdx);
+  input.value = val + '@' + type + ' ';
+  hideMentionList();
+  input.focus();
+}
+
+function handleMentionKeydown(e) {
+  if (!mentionVisible) return;
+  const el = document.getElementById('mention-list');
+  const items = el.querySelectorAll('.mention-item');
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    mentionIndex = Math.min(mentionIndex + 1, items.length - 1);
+    showMentionList();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    mentionIndex = Math.max(mentionIndex - 1, 0);
+    showMentionList();
+  } else if (e.key === 'Enter' && mentionIndex >= 0) {
+    e.preventDefault();
+    const item = items[mentionIndex];
+    if (item) insertMention(item.dataset.type);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    hideMentionList();
+  }
+}
+
+function handleMentionInput(e) {
+  const input = e.target;
+  const val = input.value;
+  const cursor = input.selectionStart;
+  const textBefore = val.slice(0, cursor);
+
+  // Find last @ that hasn't been closed (followed by non-space chars or end of input)
+  const atIdx = textBefore.lastIndexOf('@');
+  if (atIdx >= 0) {
+    const afterAt = textBefore.slice(atIdx + 1);
+    // Only trigger if @ is not followed by a space yet
+    if (!afterAt.includes(' ')) {
+      mentionQuery = afterAt;
+      mentionIndex = 0;
+      showMentionList();
+      return;
+    }
+  }
+  hideMentionList();
+}
+
+document.getElementById('chat-input').addEventListener('input', handleMentionInput);
+document.getElementById('chat-input').addEventListener('keydown', e => {
+  handleMentionKeydown(e);
+});
+
 // Restore AI-generated effects if user is logged in
 if (getCurrentUser()) {
   restoreUserEffects();
