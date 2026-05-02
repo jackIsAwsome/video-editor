@@ -120,32 +120,41 @@ function importProject(event) {
       const project = JSON.parse(e.target.result);
       if (!project.nodes || !project.connections) throw new Error('Invalid format');
 
-      // Restore generated effects from project
+      // Restore generated effects from project, ask for conflicts
       if (project.generatedEffects && project.generatedEffects.length > 0) {
-        // Clear old generated effects from registry
-        const all = EffectRegistry.all();
-        for (let i = all.length - 1; i >= 0; i--) {
-          if (generatedEffectDefs.some(d => d.type === all[i].type)) {
-            all.splice(i, 1);
-          }
-        }
-        generatedEffectDefs.length = 0;
+        let imported = 0, skipped = 0, replaced = 0;
 
-        // Register project's generated effects
         project.generatedEffects.forEach(def => {
           if (!def.type || !def.shader) return;
+
+          const existingIdx = generatedEffectDefs.findIndex(d => d.type === def.type);
+          if (existingIdx >= 0) {
+            const sameShader = generatedEffectDefs[existingIdx].shader === def.shader;
+            if (sameShader) { skipped++; return; }
+            const replace = confirm('工程中的特效「' + def.type + '」与已有版本不同，是否替换为工程版本？\n\n选"确定"替换，选"取消"保留当前版本。');
+            if (!replace) { skipped++; return; }
+            // Remove old version
+            EffectRegistry.unregister(def.type);
+            generatedEffectDefs.splice(existingIdx, 1);
+            replaced++;
+          }
+
           EffectRegistry.register(def);
           if (typeof compileEffectShader === 'function') {
             compileEffectShader(def.shaderName);
           }
-          // Avoid duplicates in generatedEffectDefs
-          if (!generatedEffectDefs.find(d => d.type === def.type)) {
-            generatedEffectDefs.push(def);
-          }
+          generatedEffectDefs.push(def);
           injectNodeCSS(def.type, def.color);
+          imported++;
         });
+
         saveGeneratedEffects();
         buildSidebar();
+
+        let msg = '导入了 ' + imported + ' 个特效';
+        if (replaced > 0) msg += '，替换了 ' + replaced + ' 个';
+        if (skipped > 0) msg += '，跳过了 ' + skipped + ' 个';
+        addChatMsg('ai', msg);
       }
 
       nodes = [];
@@ -159,7 +168,7 @@ function importProject(event) {
       project.connections.forEach(c => { connections.push({ from: c.from, to: c.to }); });
       renderAll();
       if (project.videoSrc && !origVideo.src) { origVideo.src = project.videoSrc; origVideo.load(); }
-      addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线，' + (project.generatedEffects ? project.generatedEffects.length : 0) + ' 个生成特效。');
+      addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线。');
     } catch (err) { addChatMsg('ai', '导入失败：文件格式不正确。' + (err.message ? ' (' + err.message + ')' : '')); }
   };
   reader.readAsText(file);
