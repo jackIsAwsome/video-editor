@@ -8,6 +8,9 @@ function renderLoop() {
   if (glReady) {
     processFrameGL(origVideo, fxCanvas, getChain);
   }
+  if (fxCanvas.width && fxCanvas.height) {
+    document.getElementById('fx-res').textContent = fxCanvas.width + '×' + fxCanvas.height;
+  }
   animFrameId = requestAnimationFrame(renderLoop);
 }
 
@@ -78,6 +81,15 @@ function init() {
   } else {
     addChatMsg('ai', 'WebGL2 不可用，请使用支持 WebGL2 的浏览器。');
   }
+
+  // Video original resolution
+  origVideo.addEventListener('loadedmetadata', () => {
+    const vw = origVideo.videoWidth;
+    const vh = origVideo.videoHeight;
+    if (vw && vh) {
+      document.getElementById('orig-res').textContent = vw + '×' + vh;
+    }
+  });
 
   // Enable drag & drop on video panels
   setupDragDrop();

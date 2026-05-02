@@ -100,11 +100,12 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #center-area { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 
 /* Video preview panel */
-#video-panel { height: 130px; background: #000; border-top: 1px solid var(--border); display: flex; gap: 1px; flex-shrink: 0; }
+#video-panel { height: 200px; background: #000; border-top: 1px solid var(--border); display: flex; gap: 1px; flex-shrink: 0; }
 .video-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; cursor: pointer; background: #111; }
 .video-box .label { position: absolute; top: 4px; left: 8px; font-size: 10px; color: var(--text2); z-index: 5; pointer-events: none; }
 .video-box video, .video-box canvas { max-width: 100%; max-height: calc(100% - 20px); border-radius: 2px; object-fit: contain; }
 .video-box .hint { position: absolute; bottom: 2px; font-size: 9px; color: var(--text2); pointer-events: none; }
+.video-box .res-info { position: absolute; top: 4px; right: 8px; font-size: 10px; color: var(--port-in); z-index: 5; pointer-events: none; font-family: 'Consolas', 'Courier New', monospace; }
 
 /* Draggable popup */
 .video-popup { display: none; position: fixed; z-index: 100; min-width: 360px; min-height: 240px; background: #111; border: 1.5px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.6); overflow: hidden; resize: both; flex-direction: column; }
