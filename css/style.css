@@ -158,6 +158,7 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 .node-type-Scanlines .node-header { background: #263238; }
 .node-type-NoiseRGB .node-header { background: #4527a0; }
 .node-type-MotionTrail .node-header { background: #00838f; }
+.node-type-Rotate .node-header { background: #e65100; }
 
 /* Ports */
 .port { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); position: absolute; top: 50%; transform: translateY(-50%); cursor: crosshair; z-index: 10; transition: all .15s; }

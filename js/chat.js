@@ -27,6 +27,7 @@ const effectAliases = {
   'glitch': 'Glitch', '故障': 'Glitch',
   'scanlines': 'Scanlines', '扫描线': 'Scanlines',
   'noisergb': 'NoiseRGB', 'rgb噪点': 'NoiseRGB', '噪点': 'NoiseRGB',
+  'rotate': 'Rotate', '旋转': 'Rotate',
 };
 
 const availableTypes = [...new Set(Object.values(effectAliases))];
@@ -35,7 +36,7 @@ const typeNameMap = {
   'Contrast':'对比度','Saturation':'饱和度','HueRotate':'色相旋转','Sepia':'怀旧',
   'Grayscale':'灰度','Opacity':'不透明度','Invert':'反相','Vignette':'暗角',
   'Pixelate':'像素化','Sharpen':'锐化','FlipH':'水平翻转','Grain':'颗粒',
-  'Chromatic':'色差','Glitch':'故障','Scanlines':'扫描线','NoiseRGB':'RGB噪点'
+  'Chromatic':'色差','Glitch':'故障','Scanlines':'扫描线','NoiseRGB':'RGB噪点','Rotate':'旋转'
 };
 
 // ── Auto-connect nodes in chain ───────────────────
@@ -539,7 +540,7 @@ async function callDeepSeek(apiKey, userMsg) {
 - 创建已有节点：[ADD_NODE:类型名]，例如 [ADD_NODE:Blur]
 - 删除所有节点：[DELETE_ALL]
 - 自动连接节点链：[CONNECT]
-已有节点类型：Blur(模糊), Brightness(亮度), Contrast(对比度), Saturation(饱和度), HueRotate(色相旋转), Sepia(怀旧), Grayscale(灰度), Opacity(不透明度), Invert(反相), Vignette(暗角), Pixelate(像素化), Sharpen(锐化), FlipH(水平翻转), Grain(颗粒), Chromatic(色差), Glitch(故障), Scanlines(扫描线), NoiseRGB(RGB噪点)
+已有节点类型：Blur(模糊), Brightness(亮度), Contrast(对比度), Saturation(饱和度), HueRotate(色相旋转), Sepia(怀旧), Grayscale(灰度), Opacity(不透明度), Invert(反相), Vignette(暗角), Pixelate(像素化), Sharpen(锐化), FlipH(水平翻转), Grain(颗粒), Chromatic(色差), Glitch(故障), Scanlines(扫描线), NoiseRGB(RGB噪点), MotionTrail(残影拖尾), Rotate(旋转)
 
 ## 生成全新特效
 当用户要求创建全新特效、自定义效果、或者需要现在不存在的效果时，使用 [GEN_EFFECT] 标签生成新的特效。格式如下：
