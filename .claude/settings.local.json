@@ -2,7 +2,12 @@
   "permissions": {
     "allow": [
       "Bash(git *)",
-      "Bash(npx --yes serve . -p 3000)"
+      "Bash(npx --yes serve . -p 3000)",
+      "Bash(node --check \"D:/work1/video-editor/effects/registry.js\")",
+      "Bash(node --check \"D:/work1/video-editor/effects/glitch.js\")",
+      "Bash(node --check \"D:/work1/video-editor/effects/grain.js\")",
+      "Bash(node --check \"D:/work1/video-editor/effects/noise-rgb.js\")",
+      "Bash(node --check \"D:/work1/video-editor/js/chat.js\")"
     ]
   }
 }

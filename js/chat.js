@@ -556,11 +556,11 @@ void main() {
 [/GEN_EFFECT]
 
 GLSL 着色器规范：
-- 已提供的 uniform：sampler2D u_tex（输入纹理）、vec2 u_res（分辨率）、float u_time（时间秒）
+- 以下 uniform 已自动声明，无需重复声明：sampler2D u_tex（输入纹理）、vec2 u_res（分辨率）、float u_time（时间秒）
 - 已提供的输入：v_texCoord（纹理坐标 vec2）
 - 输出到 fragColor（vec4）
-- 你的 params 中每个参数会自动成为 uniform float u_<name>
-- 着色器中只需要写 uniform 声明和 void main()，不要写 #version、precision、in/out 等（会自动添加）
+- 重要：params 中的每个参数，你必须在着色器中显式声明 uniform，如 params 有 {"name":"speed","label":"速度",...}，则着色器必须写 "uniform float u_speed;"，否则会编译失败
+- 着色器内容：只写你需要的 uniform 声明（如 u_speed）和 void main()函数体，不要写 #version、precision、in/out 等（会自动添加）
 - type 必须是唯一的英文名，category 用 "filter"，icon 用一个 emoji
 
 ## 修改已有生成特效

@@ -7,11 +7,15 @@ window.EffectRegistry = (() => {
   const FS_HEADER = `#version 300 es
 precision highp float;
 in vec2 v_texCoord; out vec4 fragColor;
-uniform sampler2D u_tex; uniform vec2 u_res;`;
+uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;`;
 
   return {
     register(def) {
-      if (def.shader && !def.shader.startsWith('#version')) def.shader = FS_HEADER + def.shader;
+      if (def.shader && !def.shader.startsWith('#version')) {
+        // Strip redundant built-in uniform declarations that FS_HEADER already provides
+        def.shader = def.shader.replace(/\buniform\s+(float|sampler2D|vec2)\s+u_(tex|res|time)\s*;\s*/g, '');
+        def.shader = FS_HEADER + def.shader;
+      }
       list.push(def);
     },
 
