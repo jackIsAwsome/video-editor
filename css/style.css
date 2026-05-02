@@ -173,3 +173,14 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #ctx-menu .item { padding: 8px 16px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; }
 #ctx-menu .item:hover { background: var(--surface); }
 #ctx-menu .divider { height: 1px; background: var(--border); margin: 4px 0; }
+
+/* Node search popup */
+#node-search-popup { display: none; position: fixed; z-index: 210; top: 50%; left: 50%; transform: translate(-50%,-50%); background: var(--panel-bg); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.5); width: 300px; overflow: hidden; }
+#node-search-popup.show { display: block; }
+#node-search-input { width: 100%; padding: 12px 16px; border: none; border-bottom: 1px solid var(--border); background: var(--bg); color: #fff; font-size: 14px; outline: none; }
+#node-search-input::placeholder { color: var(--text2); }
+#node-search-results { max-height: 240px; overflow-y: auto; }
+#node-search-results .sr-item { padding: 10px 16px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 8px; transition: all .1s; }
+#node-search-results .sr-item:hover, #node-search-results .sr-item.active { background: var(--surface); }
+#node-search-results .sr-item .sr-icon { font-size: 14px; width: 20px; text-align: center; }
+#node-search-results .sr-empty { padding: 16px; text-align: center; font-size: 12px; color: var(--text2); }

@@ -243,6 +243,64 @@ function showCtxMenu(x, y, nodeId) {
 function hideCtxMenu() { document.getElementById('ctx-menu').style.display = 'none'; }
 document.addEventListener('click', hideCtxMenu);
 
+// ── Node search popup ──────────────────────────────
+function openNodeSearch(cx, cy) {
+  const popup = document.getElementById('node-search-popup');
+  const input = document.getElementById('node-search-input');
+  const results = document.getElementById('node-search-results');
+  popup.classList.add('show');
+  input.value = '';
+  input.focus();
+  filterNodeSearch('');
+}
+
+function filterNodeSearch(query) {
+  const results = document.getElementById('node-search-results');
+  const all = EffectRegistry.all().filter(e => e.category !== 'basic');
+  const q = query.toLowerCase();
+  const filtered = q ? all.filter(e => e.type.toLowerCase().includes(q)) : all;
+  if (filtered.length === 0) {
+    results.innerHTML = '<div class="sr-empty">无匹配节点</div>';
+    return;
+  }
+  results.innerHTML = filtered.map(e =>
+    `<div class="sr-item" data-type="${e.type}" onmousedown="event.preventDefault();selectSearchNode('${e.type}')">
+      <span class="sr-icon">${e.icon||''}</span>${e.type}
+    </div>`
+  ).join('');
+}
+
+function selectSearchNode(type) {
+  document.getElementById('node-search-popup').classList.remove('show');
+  addNode(type);
+  autoConnectChain();
+}
+
+function closeNodeSearch() {
+  document.getElementById('node-search-popup').classList.remove('show');
+}
+
+document.getElementById('node-search-input').addEventListener('input', e => {
+  filterNodeSearch(e.target.value);
+});
+
+document.getElementById('node-search-input').addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    closeNodeSearch();
+  } else if (e.key === 'Enter') {
+    const first = document.querySelector('#node-search-results .sr-item');
+    if (first) selectSearchNode(first.dataset.type);
+  }
+});
+
+// Close on click outside
+document.addEventListener('mousedown', e => {
+  const popup = document.getElementById('node-search-popup');
+  if (popup.classList.contains('show') && !popup.contains(e.target)) {
+    closeNodeSearch();
+  }
+});
+
 function duplicateNode(id) {
   const node = nodes.find(n => n.id === id);
   if (!node) return;
@@ -275,14 +333,20 @@ document.addEventListener('mouseup', () => { dragNode = null; });
 
 // Editor wrap events
 document.getElementById('node-editor-wrap').addEventListener('mousedown', e => {
-  if (e.target === document.getElementById('node-editor-wrap') || e.target === document.getElementById('node-canvas')) {
+  if (e.target === e.currentTarget || e.target.id === 'node-canvas' || e.target.id === 'node-layer') {
     document.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
     selectedNode = null;
   }
 });
 
+document.getElementById('node-editor-wrap').addEventListener('dblclick', e => {
+  if (e.target === e.currentTarget || e.target.id === 'node-canvas' || e.target.id === 'node-layer') {
+    openNodeSearch(e.clientX, e.clientY);
+  }
+});
+
 document.getElementById('node-editor-wrap').addEventListener('contextmenu', e => {
-  if (e.target === e.currentTarget || e.target === document.getElementById('node-canvas')) {
+  if (e.target === e.currentTarget || e.target.id === 'node-canvas' || e.target.id === 'node-layer') {
     e.preventDefault();
     showCtxMenu(e.clientX, e.clientY, null);
   }
