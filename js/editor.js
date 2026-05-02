@@ -35,11 +35,11 @@ function renderNode(node) {
   el.style.left = node.x + 'px';
   el.style.top = node.y + 'px';
   el.innerHTML = `
-    <div class="node-header"><span class="icon">${def.icon||''}</span>${node.type}</div>
+    <div class="node-header"><span class="icon">${def.icon||''}</span>${node.type}<button class="reset-btn" title="重置参数为默认值" onclick="event.stopPropagation();resetNodeParams(${node.id})">↺</button></div>
     <div class="node-body">
       ${(def.params || []).map(p => `
         <label>${p.label} <span class="value" id="val-${node.id}-${p.name}">${node.params[p.name]}${p.unit||''}</span></label>
-        <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}"
+        <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}" data-param="${p.name}"
           oninput="updateParam(${node.id},'${p.name}',this.value,'${p.unit||''}')">
       `).join('')}
     </div>`;
@@ -172,6 +172,20 @@ function deleteNode(id) {
   connections = connections.filter(c => c.from !== id && c.to !== id);
   if (selectedNode && selectedNode.id === id) selectedNode = null;
   renderAll();
+}
+
+function resetNodeParams(nodeId) {
+  const node = nodes.find(n => n.id === nodeId);
+  if (!node) return;
+  const def = EffectRegistry.nodeDefs()[node.type];
+  if (!def) return;
+  (def.params || []).forEach(p => {
+    node.params[p.name] = p.default;
+    const valEl = document.getElementById('val-' + nodeId + '-' + p.name);
+    if (valEl) valEl.textContent = p.default + (p.unit || '');
+    const inputEl = document.querySelector('#node-' + nodeId + ' input[data-param="' + p.name + '"]');
+    if (inputEl) inputEl.value = p.default;
+  });
 }
 
 function updateParam(nodeId, paramName, value, unit) {
