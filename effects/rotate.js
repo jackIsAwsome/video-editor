@@ -48,7 +48,7 @@ void main(){
   vec2 uv=v_texCoord-0.5;
   float ar=u_res.x/u_res.y;
   uv.x*=ar;
-  uv+=vec2(u_offsetX*ar, -u_offsetY);
+  uv-=vec2(u_offsetX*ar, u_offsetY);
   uv=vec2(uv.x*v_rot.x-uv.y*v_rot.y, uv.x*v_rot.y+uv.y*v_rot.x);
   uv/=u_scale;
   uv.x/=ar;
