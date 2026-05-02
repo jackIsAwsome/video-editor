@@ -137,6 +137,8 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 .node-body input[type=range] { width: 100%; accent-color: var(--accent); }
 .node-body label { font-size: 11px; color: var(--text2); display: block; margin-bottom: 2px; }
 .node-body .value { font-size: 11px; color: var(--text); float: right; }
+.node-body .node-text-input { width: 100%; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 12px; outline: none; }
+.node-body .node-text-input:focus { border-color: var(--accent); }
 
 /* Node type header colors */
 .node-type-VideoSource .node-header { background: #1b5e20; }
@@ -161,6 +163,7 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 .node-type-NoiseRGB .node-header { background: #4527a0; }
 .node-type-MotionTrail .node-header { background: #00838f; }
 .node-type-Rotate .node-header { background: #e65100; }
+.node-type-Text3D .node-header { background: #ff8f00; }
 
 /* Ports */
 .port { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border); position: absolute; top: 50%; transform: translateY(-50%); cursor: crosshair; z-index: 10; transition: all .15s; }

@@ -20,13 +20,15 @@ void main(){
     const passes = 6;
     const { renderPass, fb, fbTextures, inputTex, params } = ctx;
     const u = { decay: params.decay, opacity: params.opacity, angle: params.angle, pass: 0 };
-    renderPass(u, inputTex, fb[0]);
+    // Start ping-pong on the FBO that does NOT hold inputTex (avoids feedback loop)
+    const startIdx = (inputTex === fbTextures[0]) ? 1 : 0;
+    renderPass(u, inputTex, fb[startIdx]);
     for (let p = 1; p < passes; p++) {
       u.pass = p;
-      var src = fbTextures[(p - 1) & 1];
-      var dst = fb[p & 1];
+      var src = fbTextures[(startIdx + p - 1) & 1];
+      var dst = fb[(startIdx + p) & 1];
       renderPass(u, src, dst);
     }
-    return (passes - 1) & 1;
+    return (startIdx + passes - 1) & 1;
   }
 });

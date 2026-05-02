@@ -11,7 +11,9 @@
       "Bash(node --check \"D:/work1/video-editor/css/style.css\")",
       "Bash(node --check \"D:/work1/video-editor/js/video.js\")",
       "Bash(node --check \"D:/work1/video-editor/effects/motion-trail.js\")",
-      "Bash(node --check \"D:/work1/video-editor/js/engine.js\")"
+      "Bash(node --check \"D:/work1/video-editor/js/engine.js\")",
+      "Bash(python -m http.server 8080)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/)"
     ]
   }
 }

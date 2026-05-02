@@ -147,6 +147,10 @@ function ensureFBOs(w, h) {
   fb.forEach(f => f && gl.deleteFramebuffer(f));
   fbTextures = []; fb = [];
 
+  const depthRB = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, depthRB);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+
   for (let i = 0; i < 2; i++) {
     const tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -158,6 +162,7 @@ function ensureFBOs(w, h) {
     const fbo = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRB);
     fbTextures.push(tex); fb.push(fbo);
   }
   fbWidth = w; fbHeight = h;
@@ -223,10 +228,12 @@ function processFrameGL(video, canvas, getChainFn) {
           gl, inputTex: srcTex, width: vw, height: vh, time,
           params: uniforms, shaderName: sn,
           fb, fbTextures,
-          renderPass: (u, inTex, dstFbo) => renderGLEffect(sn, u, inTex, dstFbo, vw, vh, time)
+          renderPass: (u, inTex, dstFbo) => renderGLEffect(sn, u, inTex, dstFbo, vw, vh, time),
+          blitInput: (dstFbo) => renderGLEffect('passthrough', {}, srcTex, dstFbo, vw, vh, time)
         };
         dstIdx = renderFn(ctx) % 2;
         srcTex = fbTextures[dstIdx];
+        dstIdx = 1 - dstIdx;
       } else {
         // Generic path: single-pass shader (default for simple effects)
         renderGLEffect(sn, uniforms, srcTex, fb[dstIdx], vw, vh, time);

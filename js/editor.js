@@ -37,11 +37,20 @@ function renderNode(node) {
   el.innerHTML = `
     <div class="node-header"><span class="icon">${def.icon||''}</span>${node.type}<button class="reset-btn" title="重置参数为默认值" onclick="event.stopPropagation();resetNodeParams(${node.id})">↺</button></div>
     <div class="node-body">
-      ${(def.params || []).map(p => `
-        <label>${p.label} <span class="value" id="val-${node.id}-${p.name}">${node.params[p.name]}${p.unit||''}</span></label>
-        <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}" data-param="${p.name}"
-          oninput="updateParam(${node.id},'${p.name}',this.value,'${p.unit||''}')">
-      `).join('')}
+      ${(def.params || []).map(p => {
+        if (p.type === 'text') {
+          return `
+            <label>${p.label}</label>
+            <input type="text" class="node-text-input" value="${node.params[p.name]}" data-param="${p.name}" placeholder="${p.default||''}"
+              oninput="updateParam(${node.id},'${p.name}',this.value,'')">
+          `;
+        }
+        return `
+          <label>${p.label} <span class="value" id="val-${node.id}-${p.name}">${node.params[p.name]}${p.unit||''}</span></label>
+          <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}" data-param="${p.name}"
+            oninput="updateParam(${node.id},'${p.name}',this.value,'${p.unit||''}')">
+        `;
+      }).join('')}
     </div>`;
 
   // Ports
@@ -182,7 +191,7 @@ function resetNodeParams(nodeId) {
   (def.params || []).forEach(p => {
     node.params[p.name] = p.default;
     const valEl = document.getElementById('val-' + nodeId + '-' + p.name);
-    if (valEl) valEl.textContent = p.default + (p.unit || '');
+    if (valEl) valEl.textContent = (p.type === 'text' ? '' : p.default) + (p.unit || '');
     const inputEl = document.querySelector('#node-' + nodeId + ' input[data-param="' + p.name + '"]');
     if (inputEl) inputEl.value = p.default;
   });
@@ -191,7 +200,13 @@ function resetNodeParams(nodeId) {
 function updateParam(nodeId, paramName, value, unit) {
   const node = nodes.find(n => n.id === nodeId);
   if (!node) return;
-  node.params[paramName] = parseFloat(value);
+  const def = EffectRegistry.nodeDefs()[node.type];
+  const pDef = (def.params || []).find(p => p.name === paramName);
+  if (pDef && pDef.type === 'text') {
+    node.params[paramName] = value;
+  } else {
+    node.params[paramName] = parseFloat(value);
+  }
   const valEl = document.getElementById('val-' + nodeId + '-' + paramName);
   if (valEl) valEl.textContent = value + unit;
 }

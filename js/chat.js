@@ -28,6 +28,7 @@ const effectAliases = {
   'scanlines': 'Scanlines', '扫描线': 'Scanlines',
   'noisergb': 'NoiseRGB', 'rgb噪点': 'NoiseRGB', '噪点': 'NoiseRGB',
   'rotate': 'Rotate', '旋转': 'Rotate',
+  'text3d': 'Text3D', '3d文字': 'Text3D', '立体文字': 'Text3D',
 };
 
 const availableTypes = [...new Set(Object.values(effectAliases))];
@@ -36,7 +37,8 @@ const typeNameMap = {
   'Contrast':'对比度','Saturation':'饱和度','HueRotate':'色相旋转','Sepia':'怀旧',
   'Grayscale':'灰度','Opacity':'不透明度','Invert':'反相','Vignette':'暗角',
   'Pixelate':'像素化','Sharpen':'锐化','FlipH':'水平翻转','Grain':'颗粒',
-  'Chromatic':'色差','Glitch':'故障','Scanlines':'扫描线','NoiseRGB':'RGB噪点','Rotate':'旋转'
+  'Chromatic':'色差','Glitch':'故障','Scanlines':'扫描线','NoiseRGB':'RGB噪点','Rotate':'旋转',
+  'MotionTrail':'残影','Text3D':'3D文字'
 };
 
 // ── Auto-connect nodes in chain ───────────────────
