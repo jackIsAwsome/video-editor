@@ -34,8 +34,8 @@
       }
     }
 
-    function vx(x) { return (x / (res - 1)) * 2 - 1; }
-    function vy(y) { return 1 - (y / (res - 1)) * 2; }
+    function vx(x) { return (x / (res - 1)) - 0.5; }
+    function vy(y) { return 0.5 - (y / (res - 1)); }
 
     const pos = [], idx = [];
     const hz = depth / 2;
@@ -255,7 +255,7 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
     params: [
       { name: 'text', label: '文字', type: 'text', default: 'Hello' },
       { name: 'depth', label: '立体深度', min: 0.05, max: 2, step: 0.01, default: 0.6, unit: '' },
-      { name: 'scale', label: '缩放', min: 0.1, max: 100, step: 0.01, default: 1.0, unit: '' },
+      { name: 'scale', label: '缩放', min: 0.1, max: 10, step: 0.01, default: 1.5, unit: '' },
       { name: 'rotY', label: 'Y轴旋转', min: -90, max: 90, step: 0.5, default: -20, unit: '°' },
       { name: 'r', label: '颜色R', min: 0, max: 1, step: 0.01, default: 0.9, unit: '' },
       { name: 'g', label: '颜色G', min: 0, max: 1, step: 0.01, default: 0.6, unit: '' },
@@ -307,8 +307,8 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
       const mvp = new Float32Array(16);
       const scaleMat = new Float32Array(16), rotScale = new Float32Array(16);
 
-      perspective(proj, 45 * Math.PI / 180, width / height, 0.1, 50);
-      translate(viewT, 0, 0, -10);
+      perspective(proj, 45 * Math.PI / 180, width / height, 0.1, 30);
+      translate(viewT, 0, 0, -5);
       scaleM(scaleMat, params.scale || 0.5);
       rotateY(model, params.rotY * Math.PI / 180);
       mul4(rotScale, model, scaleMat);          // rotScale = rotateY * scale
