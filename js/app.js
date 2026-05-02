@@ -34,7 +34,18 @@ function buildSidebar() {
     if (genDefs.length > 0) {
       html += `<div class="cat-header" onclick="toggleCategory(this)"><span>🤖 AI 生成</span><span class="arrow">▼</span></div>
       <div class="cat-body">
-        ${genDefs.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type}<span class="gen-del" onclick="event.stopPropagation();deleteGeneratedEffect('${e.type}')" title="删除此特效">×</span></button>`).join('')}
+        ${genDefs.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type}<span class="gen-share" onclick="event.stopPropagation();shareEffect('${e.type}')" title="共享给其他用户">📤</span><span class="gen-del" onclick="event.stopPropagation();deleteGeneratedEffect('${e.type}')" title="删除此特效">×</span></button>`).join('')}
+      </div>`;
+    }
+  }
+
+  // Add shared effects section
+  if (typeof getSharedEffects === 'function') {
+    const shared = getSharedEffects();
+    if (shared.length > 0) {
+      html += `<div class="cat-header" onclick="toggleCategory(this)"><span>🤝 用户共享</span><span class="arrow">▼</span></div>
+      <div class="cat-body">
+        ${shared.map(s => `<button onclick="addNode('${s.type}')"><span class="icon">${s.icon}</span><span class="shared-info"><span class="shared-type">${s.type}</span><span class="shared-by">👤 ${s.sharedBy || '?'}</span></span>${typeof currentUser !== 'undefined' && currentUser === s.sharedBy ? `<span class="gen-del" onclick="event.stopPropagation();unshareEffect('${s.type}')" title="取消共享">×</span>` : ''}</button>`).join('')}
       </div>`;
     }
   }

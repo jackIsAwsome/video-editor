@@ -39,7 +39,12 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #fx-sidebar .cat-body button:hover { background: var(--surface); }
 #fx-sidebar .cat-body button .gen-del { margin-left: auto; font-size: 16px; color: var(--text2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all .15s; flex-shrink: 0; }
 #fx-sidebar .cat-body button .gen-del:hover { background: var(--accent); color: #fff; }
-#fx-sidebar .cat-body button .icon { font-size: 13px; width: 20px; text-align: center; }
+#fx-sidebar .cat-body button .icon { font-size: 13px; width: 20px; text-align: center; flex-shrink: 0; }
+#fx-sidebar .cat-body button .gen-share { margin-left: auto; font-size: 13px; color: var(--text2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all .15s; flex-shrink: 0; }
+#fx-sidebar .cat-body button .gen-share:hover { background: #1565c0; color: #fff; }
+#fx-sidebar .cat-body button .shared-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+#fx-sidebar .cat-body button .shared-type { font-size: 12px; }
+#fx-sidebar .cat-body button .shared-by { font-size: 10px; color: var(--text2); }
 
 /* Node editor */
 #node-editor-wrap { flex: 1; position: relative; overflow: hidden; background: radial-gradient(circle, #1a1a2e 0%, #111 100%); background-color: #1a1a2e; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 32px 32px; min-width: 0; }

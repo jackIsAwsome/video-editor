@@ -63,6 +63,81 @@ function getGeneratedEffectDefs() {
   return generatedEffectDefs;
 }
 
+// ── Shared Effects ──────────────────────────────────
+
+function getSharedEffects() {
+  try {
+    return JSON.parse(localStorage.getItem('shared_effects') || '[]');
+  } catch (e) { return []; }
+}
+
+function saveSharedEffects(defs) {
+  localStorage.setItem('shared_effects', JSON.stringify(defs));
+}
+
+function shareEffect(type) {
+  if (!currentUser) { addChatMsg('ai', '请先登录后再共享特效。'); return; }
+  const def = generatedEffectDefs.find(d => d.type === type);
+  if (!def) { addChatMsg('ai', '未找到特效「' + type + '」。'); return; }
+
+  const shared = getSharedEffects();
+  const existing = shared.findIndex(d => d.type === type && d.sharedBy === currentUser);
+  const entry = {
+    type: def.type, category: def.category, icon: def.icon, color: def.color,
+    inputs: def.inputs, outputs: def.outputs, shaderName: def.shaderName,
+    params: def.params, shader: def.shader,
+    sharedBy: currentUser,
+    sharedAt: Date.now()
+  };
+  if (existing >= 0) {
+    shared[existing] = entry;
+  } else {
+    shared.push(entry);
+  }
+  saveSharedEffects(shared);
+  loadSharedEffects();
+  buildSidebar();
+  addChatMsg('ai', '已共享特效「' + type + '」，其他用户现在可以看到。');
+}
+
+function unshareEffect(type) {
+  if (!currentUser) return;
+  const shared = getSharedEffects();
+  const idx = shared.findIndex(d => d.type === type && d.sharedBy === currentUser);
+  if (idx < 0) { addChatMsg('ai', '你未共享过特效「' + type + '」。'); return; }
+  shared.splice(idx, 1);
+  saveSharedEffects(shared);
+
+  // Unregister if no node of this type exists
+  if (!nodes.some(n => n.type === type)) {
+    EffectRegistry.unregister(type);
+  }
+  loadSharedEffects();
+  buildSidebar();
+  renderAll();
+  addChatMsg('ai', '已取消共享特效「' + type + '」。');
+}
+
+function loadSharedEffects() {
+  const shared = getSharedEffects();
+  const registered = new Set(EffectRegistry.all().map(e => e.type));
+  const genTypes = new Set(generatedEffectDefs.map(d => d.type));
+
+  shared.forEach(def => {
+    if (registered.has(def.type)) return;
+    if (genTypes.has(def.type)) return;
+    try {
+      EffectRegistry.register(def);
+      if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
+        compileEffectShader(def.shaderName);
+      }
+      injectNodeCSS(def.type, def.color);
+    } catch (e) {
+      console.warn('Load shared effect failed:', def.type, e);
+    }
+  });
+}
+
 function deleteGeneratedEffect(type) {
   if (!confirm('确定要删除生成的特效「' + type + '」吗？这将同时删除所有使用该特效的节点。')) return;
 
@@ -76,6 +151,14 @@ function deleteGeneratedEffect(type) {
   EffectRegistry.unregister(type);
   const idx = generatedEffectDefs.findIndex(d => d.type === type);
   if (idx >= 0) generatedEffectDefs.splice(idx, 1);
+
+  // Also remove from shared effects if present
+  const shared = getSharedEffects();
+  const sharedIdx = shared.findIndex(d => d.type === type && d.sharedBy === currentUser);
+  if (sharedIdx >= 0) {
+    shared.splice(sharedIdx, 1);
+    saveSharedEffects(shared);
+  }
 
   saveGeneratedEffects();
   buildSidebar();
@@ -561,3 +644,4 @@ function saveSettings() {
 if (getCurrentUser()) {
   restoreUserEffects();
 }
+loadSharedEffects();

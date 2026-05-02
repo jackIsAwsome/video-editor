@@ -35,6 +35,8 @@ async function loginUser(name, pwd) {
   updateUserUI();
   // Restore user's generated effects
   restoreUserEffects();
+  if (typeof loadSharedEffects === 'function') loadSharedEffects();
+  if (typeof buildSidebar === 'function') buildSidebar();
   return { ok: true, msg: '登录成功，欢迎 ' + name + '！' };
 }
 
@@ -45,6 +47,7 @@ function logoutUser() {
   generatedEffectDefs.length = 0;
   saveGeneratedEffects();
   updateUserUI();
+  if (typeof loadSharedEffects === 'function') loadSharedEffects();
   buildSidebar();
 }
 
