@@ -158,7 +158,7 @@ function importProject(event) {
       });
       project.connections.forEach(c => { connections.push({ from: c.from, to: c.to }); });
       renderAll();
-      if (project.videoSrc) { origVideo.src = project.videoSrc; origVideo.load(); }
+      if (project.videoSrc && !origVideo.src) { origVideo.src = project.videoSrc; origVideo.load(); }
       addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线，' + (project.generatedEffects ? project.generatedEffects.length : 0) + ' 个生成特效。');
     } catch (err) { addChatMsg('ai', '导入失败：文件格式不正确。' + (err.message ? ' (' + err.message + ')' : '')); }
   };
