@@ -325,8 +325,8 @@ function initAudioContext() {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     audioSource = audioCtx.createMediaElementSource(origVideo);
     audioAnalyser = audioCtx.createAnalyser();
-    audioAnalyser.fftSize = 256;
-    audioAnalyser.smoothingTimeConstant = 0.7;
+    audioAnalyser.fftSize = 2048;
+    audioAnalyser.smoothingTimeConstant = 0.3;
     audioSource.connect(audioAnalyser);
     audioAnalyser.connect(audioCtx.destination);
     drawWaveform();
@@ -350,22 +350,48 @@ function drawWaveform() {
     const w = canvas.width;
     const h = canvas.height;
 
-    const bufferLength = audioAnalyser.frequencyBinCount;
+    const bufferLength = audioAnalyser.fftSize;
     const dataArray = new Uint8Array(bufferLength);
-    audioAnalyser.getByteFrequencyData(dataArray);
+    audioAnalyser.getByteTimeDomainData(dataArray);
 
+    // Background
     ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, w, h);
 
-    const barW = (w / bufferLength) * 2.0;
-    const alpha = 0.65;
-    let x = 0;
+    // Center line
+    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+    ctx.lineTo(w, h / 2);
+    ctx.stroke();
+
+    // Waveform (mirrored), amplify low signals
+    const sliceW = w / bufferLength;
+    const gain = 5; // boost quiet audio
+    ctx.fillStyle = 'rgba(233, 68, 96, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(0, h / 2);
+
     for (let i = 0; i < bufferLength; i++) {
-      const barH = (dataArray[i] / 255) * h;
-      ctx.fillStyle = `rgba(233,68,96,${alpha})`;
-      ctx.fillRect(x, h - barH, Math.max(barW - 1, 1), barH);
-      x += barW;
+      let v = (dataArray[i] - 128) / 128;
+      v = Math.max(-1, Math.min(1, v * gain));
+      const y = (h / 2) - v * (h / 2 - 1);
+      ctx.lineTo(i * sliceW, y);
     }
+    for (let i = bufferLength - 1; i >= 0; i--) {
+      let v = (dataArray[i] - 128) / 128;
+      v = Math.max(-1, Math.min(1, v * gain));
+      const y = (h / 2) + v * (h / 2 - 1);
+      ctx.lineTo(i * sliceW, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Outline
+    ctx.strokeStyle = 'rgba(233, 68, 96, 0.7)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
   }
 
   draw();
