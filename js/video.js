@@ -87,6 +87,42 @@ function toggleEnlarge(which) {
   }
 }
 
+// ── New project ────────────────────────────────────
+function newProject() {
+  // Clear node data
+  nodes.length = 0;
+  connections.length = 0;
+  nextId = 1;
+  // Clear generated effects
+  if (typeof generatedEffectDefs !== 'undefined') {
+    generatedEffectDefs.forEach(def => {
+      EffectRegistry.unregister(def.type);
+    });
+    generatedEffectDefs.length = 0;
+    if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
+  }
+  // Clear video
+  origVideo.src = '';
+  // Clear cache
+  localStorage.removeItem('cached_project');
+  // Reset view
+  if (typeof viewOffset !== 'undefined') { viewOffset.x = 0; viewOffset.y = 0; }
+  if (typeof scale !== 'undefined') scale = 1;
+  // Add defaults
+  addNode('VideoSource');
+  setTimeout(() => addNode('Output'), 50);
+  setTimeout(() => {
+    const src = nodes.find(n => n.type === 'VideoSource');
+    const out = nodes.find(n => n.type === 'Output');
+    if (src) { src.x = 120; src.y = 280; }
+    if (out) { out.x = 580; out.y = 280; }
+    renderAll();
+  }, 100);
+  if (typeof buildSidebar === 'function') buildSidebar();
+  // Chat notification
+  if (typeof addChatMsg === 'function') addChatMsg('ai', t('msgNewProject'));
+}
+
 // ── Project auto-save/restore ──────────────────────
 function autoSave() {
   try {
