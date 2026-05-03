@@ -287,10 +287,11 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
       gl.disable(gl.DEPTH_TEST);
       gl.disable(gl.CULL_FACE);
 
-      // ── Step 2: composite onto output FBO ──
-      blitInput(fb[dstIdx]);
-      const comp = getCompRes(gl);
+      // ── Step 2: composite cube onto transparent output ──
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb[dstIdx]);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      const comp = getCompRes(gl);
       gl.viewport(0, 0, width, height);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
