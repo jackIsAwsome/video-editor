@@ -76,11 +76,11 @@ function toggleEnlarge(which) {
     }
     if (!popup.style.left) {
       const offsetX = which === 'fx' ? 60 : -60;
-      popup.style.left = Math.max(30, (window.innerWidth - 640) / 2 + offsetX) + 'px';
-      popup.style.top = Math.max(30, (window.innerHeight - 420) / 2) + 'px';
+      popup.style.left = Math.max(30, (window.innerWidth - 900) / 2 + offsetX) + 'px';
+      popup.style.top = Math.max(30, (window.innerHeight - 600) / 2) + 'px';
     }
-    popup.style.width = '640px';
-    popup.style.height = '400px';
+    popup.style.width = '900px';
+    popup.style.height = '580px';
     popup.classList.add('show');
   }
 }
