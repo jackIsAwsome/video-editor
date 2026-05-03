@@ -1,7 +1,7 @@
 // ── i18n: Chinese / English language switcher ──────
 const I18N = (() => {
   const STORAGE_KEY = 'app_lang';
-  let current = localStorage.getItem(STORAGE_KEY) || 'zh';
+  let current = localStorage.getItem(STORAGE_KEY) || (navigator.language.startsWith('zh') ? 'zh' : 'en');
 
   const dict = {
     // ── Top bar ──
