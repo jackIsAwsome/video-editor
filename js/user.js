@@ -12,11 +12,11 @@ async function hashPassword(pwd) {
 }
 
 async function registerUser(name, pwd) {
-  if (!name || !pwd) return { ok: false, msg: '用户名和密码不能为空。' };
-  if (name.length < 2) return { ok: false, msg: '用户名至少2个字符。' };
-  if (pwd.length < 4) return { ok: false, msg: '密码至少4个字符。' };
+  if (!name || !pwd) return { ok: false, msg: t('msgEmptyCreds') };
+  if (name.length < 2) return { ok: false, msg: t('msgUserTooShort') };
+  if (pwd.length < 4) return { ok: false, msg: t('msgPwdTooShort') };
   if (localStorage.getItem('user_' + name + '_pwd')) {
-    return { ok: false, msg: '用户名已存在，请直接登录。' };
+    return { ok: false, msg: t('msgUserExists') };
   }
   const hash = await hashPassword(pwd);
   localStorage.setItem('user_' + name + '_pwd', hash);
@@ -25,11 +25,11 @@ async function registerUser(name, pwd) {
 }
 
 async function loginUser(name, pwd) {
-  if (!name || !pwd) return { ok: false, msg: '请输入用户名和密码。' };
+  if (!name || !pwd) return { ok: false, msg: t('msgEmptyFields') };
   const stored = localStorage.getItem('user_' + name + '_pwd');
-  if (!stored) return { ok: false, msg: '用户不存在，请先注册。' };
+  if (!stored) return { ok: false, msg: t('msgUserNotFound') };
   const hash = await hashPassword(pwd);
-  if (hash !== stored) return { ok: false, msg: '密码错误。' };
+  if (hash !== stored) return { ok: false, msg: t('msgWrongPassword') };
   currentUser = name;
   localStorage.setItem('current_user', name);
   updateUserUI();
@@ -37,7 +37,7 @@ async function loginUser(name, pwd) {
   restoreUserEffects();
   if (typeof loadSharedEffects === 'function') loadSharedEffects();
   if (typeof buildSidebar === 'function') buildSidebar();
-  return { ok: true, msg: '登录成功，欢迎 ' + name + '！' };
+  return { ok: true, msg: t('msgLoginSuccess', { name: name }) };
 }
 
 function logoutUser() {

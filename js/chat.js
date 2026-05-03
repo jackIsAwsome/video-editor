@@ -79,9 +79,9 @@ function saveSharedEffects(defs) {
 }
 
 function shareEffect(type) {
-  if (!currentUser) { addChatMsg('ai', '请先登录后再共享特效。'); return; }
+  if (!currentUser) { addChatMsg('ai', t('msgNeedLoginShare')); return; }
   const def = generatedEffectDefs.find(d => d.type === type);
-  if (!def) { addChatMsg('ai', '未找到特效「' + type + '」。'); return; }
+  if (!def) { addChatMsg('ai', t('msgEffectNotFound', { type: type })); return; }
 
   const shared = getSharedEffects();
   const existing = shared.findIndex(d => d.type === type && d.sharedBy === currentUser);
@@ -109,14 +109,14 @@ function shareEffect(type) {
   saveSharedEffects(shared);
   loadSharedEffects();
   buildSidebar();
-  addChatMsg('ai', '已共享特效「' + type + '」，其他用户现在可以看到。');
+  addChatMsg('ai', t('msgShared', { type: type }));
 }
 
 function unshareEffect(type) {
   if (!currentUser) return;
   const shared = getSharedEffects();
   const idx = shared.findIndex(d => d.type === type && d.sharedBy === currentUser);
-  if (idx < 0) { addChatMsg('ai', '你未共享过特效「' + type + '」。'); return; }
+  if (idx < 0) { addChatMsg('ai', t('msgNotYourShare', { type: type })); return; }
   shared.splice(idx, 1);
   saveSharedEffects(shared);
 
@@ -127,7 +127,7 @@ function unshareEffect(type) {
   loadSharedEffects();
   buildSidebar();
   renderAll();
-  addChatMsg('ai', '已取消共享特效「' + type + '」。');
+  addChatMsg('ai', t('msgUnshared', { type: type }));
 }
 
 function loadSharedEffects() {
@@ -151,7 +151,7 @@ function loadSharedEffects() {
 }
 
 function deleteGeneratedEffect(type) {
-  if (!confirm('确定要删除生成的特效「' + type + '」吗？这将同时删除所有使用该特效的节点。')) return;
+  if (!confirm(t('msgDeleteConfirm', { type: type }))) return;
 
   // Remove all nodes of this type
   const nodeIds = nodes.filter(n => n.type === type).map(n => n.id);
@@ -175,7 +175,7 @@ function deleteGeneratedEffect(type) {
   saveGeneratedEffects();
   buildSidebar();
   renderAll();
-  addChatMsg('ai', '已删除生成的特效「' + type + '」及所有相关节点。');
+  addChatMsg('ai', t('msgDeleted', { type: type }));
 }
 
 function saveGeneratedEffects() {
@@ -490,7 +490,7 @@ function sendChat() {
 
   // Block DeepSeek calls if not logged in (local mode still works)
   if (getApiKey() && !getCurrentUser()) {
-    addChatMsg('ai', '⚠️ 请先登录或注册账号，才能使用 DeepSeek AI 生成特效。\n\n未登录也可以使用左侧边栏的已有特效，或输入"添加模糊"等指令。');
+    addChatMsg('ai', t('msgNeedLogin'));
     return;
   }
 
@@ -657,9 +657,9 @@ function saveSettings() {
   toggleSettings();
   if (key) {
     chatHistory = [];
-    addChatMsg('ai', '✅ API Key 已保存，现在可以使用 DeepSeek 大模型进行真实对话了。');
+    addChatMsg('ai', t('msgApiSaved'));
   } else {
-    addChatMsg('ai', 'API Key 已清除，将使用模拟回复。');
+    addChatMsg('ai', t('msgApiCleared'));
   }
 }
 

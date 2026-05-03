@@ -54,23 +54,58 @@ const I18N = (() => {
     catAIGen:         { zh: '🤖 AI 生成',             en: '🤖 AI Generated' },
     catShared:        { zh: '🤝 用户共享',            en: '🤝 Shared' },
 
-    // ── Messages ──
-    videoLoaded:      { zh: '已加载视频',             en: 'Loaded video' },
+    // ── Messages (simple) ──
     pleaseDropVideo:  { zh: '请拖入视频文件。',       en: 'Please drop a video file.' },
-    projectExported:  { zh: '工程已导出。',           en: 'Project exported.' },
-    projectImported:  { zh: '工程已导入。',           en: 'Project imported.' },
-    importFailed:     { zh: '导入失败：文件格式不正确。', en: 'Import failed: invalid file format.' },
-    noVideo:          { zh: '请先加载视频再导出。',   en: 'Please load a video first.' },
-    noWebGL:          { zh: 'WebGL2 不可用，请使用支持 WebGL2 的浏览器。', en: 'WebGL2 not available. Please use a WebGL2-capable browser.' },
-    noEncoder:        { zh: '浏览器不支持视频编码，无法导出。', en: 'Browser does not support video encoding.' },
+    projectExported:  { zh: '工程已导出',             en: 'Project exported' },
+    projectImported:  { zh: '工程已导入',             en: 'Project imported' },
+    importFailed:     { zh: '导入失败：文件格式不正确', en: 'Import failed: invalid file format' },
+    noVideo:          { zh: '请先加载视频再导出',     en: 'Please load a video first' },
+    noWebGL:          { zh: 'WebGL2 不可用，请使用支持 WebGL2 的浏览器', en: 'WebGL2 not available. Please use a WebGL2-capable browser' },
+    noEncoder:        { zh: '浏览器不支持视频编码，无法导出', en: 'Browser does not support video encoding' },
     exportStart:      { zh: '开始导出视频...',        en: 'Starting video export...' },
-    exportDone:       { zh: '导出完成！',             en: 'Export complete!' },
+    exportDone:       { zh: '导出完成',               en: 'Export complete' },
+
+    // ── Messages (parameterized) ──
+    msgVideoLoadedLocal:  { zh: '已加载本地视频: {name}（{size} MB）。点击视频播放按钮开始播放。', en: 'Loaded local video: {name} ({size} MB). Click play to start.' },
+    msgVideoLoaded:       { zh: '已加载视频: {name}（{size} MB）。', en: 'Loaded video: {name} ({size} MB).' },
+    msgProjectExported:   { zh: '工程已导出。包含 {nodes} 个节点，{conns} 条连线，{effects} 个生成特效。', en: 'Project exported. {nodes} nodes, {conns} connections, {effects} generated effects.' },
+    msgProjectImported:   { zh: '工程已导入。恢复了 {nodes} 个节点，{conns} 条连线。', en: 'Project imported. Restored {nodes} nodes, {conns} connections.' },
+    msgExportDone:        { zh: '导出完成！耗时 {sec} 秒，格式 {fmt}', en: 'Export complete! {sec}s, format {fmt}' },
+    msgExportStart:       { zh: '开始导出视频...（{dur} 秒）', en: 'Starting video export... ({dur}s)' },
+    msgExportProgress:    { zh: '⏳ 导出中 {pct}%', en: '⏳ Exporting {pct}%' },
+    msgImportEffects:     { zh: '导入了 {n} 个特效', en: 'Imported {n} effects' },
+    msgImportReplaced:    { zh: '替换了 {n} 个', en: 'Replaced {n}' },
+    msgImportSkipped:     { zh: '跳过了 {n} 个', en: 'Skipped {n}' },
+    msgEffectConflict:    { zh: '工程中的特效「{type}」与已有版本不同，是否替换为工程版本？\n\n选"确定"替换，选"取消"保留当前版本。', en: 'Effect "{type}" in project differs from existing version. Replace with project version?\n\nOK = Replace, Cancel = Keep current.' },
+    msgLoginSuccess:      { zh: '登录成功，欢迎 {name}！', en: 'Login successful, welcome {name}!' },
+    msgUserExists:        { zh: '用户名已存在，请直接登录。', en: 'Username already exists. Please login.' },
+    msgUserNotFound:      { zh: '用户不存在，请先注册。', en: 'User not found. Please register first.' },
+    msgWrongPassword:     { zh: '密码错误。', en: 'Wrong password.' },
+    msgEmptyFields:       { zh: '请输入用户名和密码。', en: 'Please enter username and password.' },
+    msgUserTooShort:      { zh: '用户名至少2个字符。', en: 'Username must be at least 2 characters.' },
+    msgPwdTooShort:       { zh: '密码至少4个字符。', en: 'Password must be at least 4 characters.' },
+    msgEmptyCreds:        { zh: '用户名和密码不能为空。', en: 'Username and password cannot be empty.' },
+    msgApiSaved:          { zh: '✅ API Key 已保存，现在可以使用 DeepSeek 大模型进行真实对话了。', en: '✅ API Key saved. You can now chat with DeepSeek AI.' },
+    msgApiCleared:        { zh: 'API Key 已清除，将使用模拟回复。', en: 'API Key cleared. Using simulated replies.' },
+    msgNeedLogin:         { zh: '⚠️ 请先登录或注册账号，才能使用 DeepSeek AI 生成特效。\n\n未登录也可以使用左侧边栏的已有特效，或输入"添加模糊"等指令。', en: '⚠️ Please login or register to use DeepSeek AI for generating effects.\n\nYou can still use existing effects from the sidebar without login.' },
+    msgNeedLoginShare:    { zh: '请先登录后再共享特效。', en: 'Please login before sharing effects.' },
+    msgEffectNotFound:    { zh: '未找到特效「{type}」。', en: 'Effect "{type}" not found.' },
+    msgShared:            { zh: '已共享特效「{type}」，其他用户现在可以看到。', en: 'Shared effect "{type}". Other users can now see it.' },
+    msgUnshared:          { zh: '已取消共享特效「{type}」。', en: 'Unshared effect "{type}".' },
+    msgNotYourShare:      { zh: '你未共享过特效「{type}」。', en: 'You haven\'t shared effect "{type}".' },
+    msgDeleteConfirm:     { zh: '确定要删除生成的特效「{type}」吗？这将同时删除所有使用该特效的节点。', en: 'Delete generated effect "{type}"? This will also remove all nodes using it.' },
+    msgDeleted:           { zh: '已删除生成的特效「{type}」及所有相关节点。', en: 'Deleted generated effect "{type}" and all related nodes.' },
   };
 
-  function t(key) {
+  function t(key, params) {
     const entry = dict[key];
-    if (!entry) return key;
-    return entry[current] || entry.zh || key;
+    let text = entry ? (entry[current] || entry.zh || key) : key;
+    if (params) {
+      Object.keys(params).forEach(k => {
+        text = text.replace(new RegExp('\\{' + k + '\\}', 'g'), params[k]);
+      });
+    }
+    return text;
   }
 
   function getLang() { return current; }

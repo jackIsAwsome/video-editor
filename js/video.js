@@ -6,7 +6,7 @@ function loadLocalVideo(event) {
   const url = URL.createObjectURL(file);
   origVideo.src = url;
   origVideo.load();
-  addChatMsg('ai', `已加载本地视频: ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）。点击视频播放按钮开始播放。`);
+  addChatMsg('ai', t('msgVideoLoadedLocal', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) }));
   event.target.value = '';
 }
 
@@ -23,7 +23,7 @@ function setupDragDrop() {
       const url = URL.createObjectURL(file);
       origVideo.src = url;
       origVideo.load();
-      addChatMsg('ai', `已加载视频: ${file.name}（${(file.size / 1024 / 1024).toFixed(1)} MB）。`);
+      addChatMsg('ai', t('msgVideoLoaded', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) }));
     });
   });
 }
@@ -116,7 +116,7 @@ function exportProject() {
   a.download = 'video-effects-project-' + new Date().toISOString().slice(0,10) + '.json';
   a.click();
   URL.revokeObjectURL(url);
-  addChatMsg('ai', '工程已导出。包含 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线，' + genEffects.length + ' 个生成特效。');
+  addChatMsg('ai', t('msgProjectExported', { nodes: nodes.length, conns: connections.length, effects: genEffects.length }));
 }
 
 function importProject(event) {
@@ -139,7 +139,7 @@ function importProject(event) {
           if (existingIdx >= 0) {
             const sameShader = generatedEffectDefs[existingIdx].shader === def.shader;
             if (sameShader) { skipped++; return; }
-            const replace = confirm('工程中的特效「' + def.type + '」与已有版本不同，是否替换为工程版本？\n\n选"确定"替换，选"取消"保留当前版本。');
+            const replace = confirm(t('msgEffectConflict', { type: def.type }));
             if (!replace) { skipped++; return; }
             // Remove old version
             EffectRegistry.unregister(def.type);
@@ -159,9 +159,9 @@ function importProject(event) {
         saveGeneratedEffects();
         buildSidebar();
 
-        let msg = '导入了 ' + imported + ' 个特效';
-        if (replaced > 0) msg += '，替换了 ' + replaced + ' 个';
-        if (skipped > 0) msg += '，跳过了 ' + skipped + ' 个';
+        let msg = t('msgImportEffects', { n: imported });
+        if (replaced > 0) msg += '，' + t('msgImportReplaced', { n: replaced });
+        if (skipped > 0) msg += '，' + t('msgImportSkipped', { n: skipped });
         addChatMsg('ai', msg);
       }
 
@@ -176,8 +176,8 @@ function importProject(event) {
       project.connections.forEach(c => { connections.push({ from: c.from, to: c.to }); });
       renderAll();
       if (project.videoSrc && !origVideo.src) { origVideo.src = project.videoSrc; origVideo.load(); }
-      addChatMsg('ai', '工程已导入。恢复了 ' + nodes.length + ' 个节点，' + connections.length + ' 条连线。');
-    } catch (err) { addChatMsg('ai', '导入失败：文件格式不正确。' + (err.message ? ' (' + err.message + ')' : '')); }
+      addChatMsg('ai', t('msgProjectImported', { nodes: nodes.length, conns: connections.length }));
+    } catch (err) { addChatMsg('ai', t('importFailed') + (err.message ? ' (' + err.message + ')' : '')); }
   };
   reader.readAsText(file);
   event.target.value = '';
@@ -190,17 +190,17 @@ let exporting = false;
 
 async function startExportVideo() {
   if (exporting) return;
-  if (!origVideo.src || origVideo.readyState < 2) { addChatMsg('ai', '请先加载视频再导出。'); return; }
-  if (!glReady) { addChatMsg('ai', 'WebGL 不可用，无法导出视频。'); return; }
+  if (!origVideo.src || origVideo.readyState < 2) { addChatMsg('ai', t('noVideo')); return; }
+  if (!glReady) { addChatMsg('ai', t('noWebGL')); return; }
 
   const mimeTypes = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
   let mimeType = '';
   for (const mt of mimeTypes) { if (MediaRecorder.isTypeSupported(mt)) { mimeType = mt; break; } }
-  if (!mimeType) { addChatMsg('ai', '浏览器不支持视频编码，无法导出。'); return; }
+  if (!mimeType) { addChatMsg('ai', t('noEncoder')); return; }
 
   exporting = true;
   const btn = document.getElementById('btn-export-video');
-  btn.textContent = '⏳ 导出中...';
+  btn.textContent = t('exportVideoProgress') + '...';
   btn.style.background = '#e65100';
   btn.disabled = true;
 
@@ -229,8 +229,8 @@ async function startExportVideo() {
     a.download = 'video-effects-' + new Date().toISOString().slice(0, 19).replace(/:/g, '-') + '.webm';
     a.click();
     URL.revokeObjectURL(url);
-    addChatMsg('ai', '导出完成！耗时 ' + ((performance.now() - startTime) / 1000).toFixed(1) + ' 秒，格式 ' + mimeType.split(';')[0]);
-    btn.textContent = '🎥 导出视频';
+    addChatMsg('ai', t('msgExportDone', { sec: ((performance.now() - startTime) / 1000).toFixed(1), fmt: mimeType.split(';')[0] }));
+    btn.textContent = '🎥 ' + t('exportVideo');
     btn.style.background = '#b71c1c';
     btn.disabled = false;
     origVideo.pause();
@@ -239,7 +239,7 @@ async function startExportVideo() {
   const progressInterval = setInterval(() => {
     if (!exporting) { clearInterval(progressInterval); return; }
     const pct = origVideo.duration > 0 ? Math.round(origVideo.currentTime / origVideo.duration * 100) : 0;
-    btn.textContent = '⏳ 导出中 ' + pct + '%';
+    btn.textContent = t('msgExportProgress', { pct: pct });
   }, 500);
 
   const onEnded = () => { clearInterval(progressInterval); if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop(); };
@@ -250,7 +250,7 @@ async function startExportVideo() {
   // Disable loop, seek to start, play through
   const wasLoop = origVideo.loop;
   origVideo.loop = false;
-  addChatMsg('ai', '开始导出视频...（' + origVideo.duration.toFixed(1) + ' 秒）');
+  addChatMsg('ai', t('msgExportStart', { dur: origVideo.duration.toFixed(1) }));
   origVideo.currentTime = 0;
   await origVideo.play().catch(() => {});
 
