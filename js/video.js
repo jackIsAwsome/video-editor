@@ -192,15 +192,14 @@ function fmtTime(s) {
 function updateTimeline() {
   const playhead = document.getElementById('tl-playhead');
   if (!origVideo.src || !origVideo.duration) {
-    playhead.style.left = '28px';
+    playhead.style.left = '0px';
     drawRuler();
     return;
   }
-  const labelW = 28;
   const tracks = document.getElementById('tl-tracks');
-  const canvasW = tracks.clientWidth - labelW;
+  const w = tracks.clientWidth;
   const pct = origVideo.currentTime / origVideo.duration;
-  playhead.style.left = (labelW + pct * canvasW) + 'px';
+  playhead.style.left = (pct * w) + 'px';
   drawRuler();
 }
 

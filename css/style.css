@@ -124,12 +124,11 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 /* Track lanes */
 #tl-tracks { position: relative; cursor: pointer; }
 .tl-track { display: flex; align-items: stretch; height: 40px; position: relative; }
-.tl-label { width: 28px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; color: var(--text2); background: rgba(0,0,0,0.3); letter-spacing: 0.5px; }
 .tl-canvas-wrap { flex: 1; position: relative; overflow: hidden; }
 .tl-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
 
 /* Playhead cursor */
-#tl-playhead { position: absolute; top: 0; left: 28px; width: 2px; height: 100%; background: #e94560; z-index: 10; pointer-events: none; margin-left: -1px; }
+#tl-playhead { position: absolute; top: 0; left: 0; width: 2px; height: 100%; background: #e94560; z-index: 10; pointer-events: none; margin-left: -1px; }
 #tl-playhead::before { content: ''; position: absolute; top: 0; left: -3px; width: 8px; height: 10px; background: #e94560; border-radius: 0 0 3px 3px; }
 #tl-tracks.seeking #tl-playhead { pointer-events: auto; }
 
