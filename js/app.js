@@ -96,6 +96,8 @@ function init() {
 
   // Enable drag & drop on video panels
   setupDragDrop();
+  // Init timeline
+  setupTimeline();
 
   // Click video boxes to toggle play/pause
   document.getElementById('fx-box').addEventListener('click', () => {

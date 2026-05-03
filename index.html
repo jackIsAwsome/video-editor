@@ -54,6 +54,18 @@
           <span class="res-info" id="fx-res"></span>
         </div>
       </div>
+
+      <!-- Timeline -->
+      <div id="timeline-bar">
+        <button id="btn-playpause" onclick="togglePlayPause()" data-i18n-title="playPause" title="Play / Pause">▶</button>
+        <span id="time-current">00:00</span>
+        <div id="seek-bar" onmousedown="startSeek(event)">
+          <div id="seek-progress"></div>
+          <div id="seek-buffered"></div>
+          <div id="seek-thumb"></div>
+        </div>
+        <span id="time-duration">00:00</span>
+      </div>
     </div>
 
     <!-- Chat sidebar -->

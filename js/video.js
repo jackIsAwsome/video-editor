@@ -183,6 +183,94 @@ function importProject(event) {
   event.target.value = '';
 }
 
+// ── Timeline ───────────────────────────────────────
+function togglePlayPause() {
+  if (!origVideo.src) return;
+  if (origVideo.paused) {
+    origVideo.play().catch(() => {});
+  } else {
+    origVideo.pause();
+  }
+}
+
+function updateTimeline() {
+  const btn = document.getElementById('btn-playpause');
+  const cur = document.getElementById('time-current');
+  const dur = document.getElementById('time-duration');
+  const prog = document.getElementById('seek-progress');
+  const thumb = document.getElementById('seek-thumb');
+  const buf = document.getElementById('seek-buffered');
+
+  if (!origVideo.src || !origVideo.duration) {
+    cur.textContent = '00:00';
+    dur.textContent = '00:00';
+    prog.style.width = '0%';
+    thumb.style.left = '0%';
+    buf.style.width = '0%';
+    btn.textContent = '▶';
+    btn.classList.remove('playing');
+    return;
+  }
+
+  const fmt = (s) => {
+    const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+  };
+
+  cur.textContent = fmt(origVideo.currentTime);
+  dur.textContent = fmt(origVideo.duration);
+
+  const pct = origVideo.duration > 0 ? (origVideo.currentTime / origVideo.duration) * 100 : 0;
+  prog.style.width = pct + '%';
+  thumb.style.left = pct + '%';
+
+  // Buffered
+  if (origVideo.buffered.length > 0) {
+    const bufEnd = origVideo.buffered.end(origVideo.buffered.length - 1);
+    const bufPct = origVideo.duration > 0 ? (bufEnd / origVideo.duration) * 100 : 0;
+    buf.style.width = bufPct + '%';
+  }
+
+  btn.textContent = origVideo.paused ? '▶' : '⏸';
+  if (origVideo.paused) btn.classList.remove('playing');
+  else btn.classList.add('playing');
+}
+
+function startSeek(e) {
+  const bar = document.getElementById('seek-bar');
+  bar.classList.add('seeking');
+  applySeek(e);
+
+  function onMove(ev) { applySeek(ev); }
+  function onUp(ev) {
+    applySeek(ev);
+    bar.classList.remove('seeking');
+    document.removeEventListener('mousemove', onMove);
+    document.removeEventListener('mouseup', onUp);
+  }
+  document.addEventListener('mousemove', onMove);
+  document.addEventListener('mouseup', onUp);
+}
+
+function applySeek(e) {
+  if (!origVideo.duration) return;
+  const bar = document.getElementById('seek-bar');
+  const rect = bar.getBoundingClientRect();
+  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  origVideo.currentTime = pct * origVideo.duration;
+  updateTimeline();
+}
+
+function setupTimeline() {
+  origVideo.addEventListener('timeupdate', updateTimeline);
+  origVideo.addEventListener('play', updateTimeline);
+  origVideo.addEventListener('pause', updateTimeline);
+  origVideo.addEventListener('loadedmetadata', updateTimeline);
+  origVideo.addEventListener('loadeddata', updateTimeline);
+  origVideo.addEventListener('seeked', updateTimeline);
+  updateTimeline();
+}
+
 // ── Video export ─────────────────────────────────────
 let mediaRecorder = null;
 let recordedChunks = [];

@@ -17,7 +17,10 @@
       "Bash(node --check \"D:/work1/video-editor/js/i18n.js\")",
       "Bash(node --check \"D:/work1/video-editor/js/app.js\")",
       "Bash(node --check \"D:/work1/video-editor/js/editor.js\")",
-      "Bash(node --check \"D:/work1/video-editor/js/user.js\")"
+      "Bash(node --check \"D:/work1/video-editor/js/user.js\")",
+      "Bash(node --check js/video.js)",
+      "Bash(node --check js/app.js)",
+      "Bash(node --check js/i18n.js)"
     ]
   }
 }
