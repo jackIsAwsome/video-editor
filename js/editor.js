@@ -105,6 +105,7 @@ function renderAll() {
   applyViewTransform();
   nodes.forEach(n => renderNode(n));
   drawConnections();
+  if (typeof autoSave === 'function') autoSave();
 }
 
 function getPortPos(nodeId, portType) {
@@ -213,6 +214,7 @@ function updateParam(nodeId, paramName, value, unit) {
   }
   const valEl = document.getElementById('val-' + nodeId + '-' + paramName);
   if (valEl) valEl.textContent = value + unit;
+  if (typeof scheduleAutoSave === 'function') scheduleAutoSave();
 }
 
 function getChain() {

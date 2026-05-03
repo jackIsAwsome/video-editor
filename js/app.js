@@ -64,16 +64,22 @@ function init() {
   // Build sidebar from registered effects
   buildSidebar();
 
-  // Add default nodes
-  addNode('VideoSource');
-  setTimeout(() => addNode('Output'), 50);
-  setTimeout(() => {
-    const src = nodes.find(n => n.type === 'VideoSource');
-    const out = nodes.find(n => n.type === 'Output');
-    if (src) { src.x = 120; src.y = 280; }
-    if (out) { out.x = 580; out.y = 280; }
+  // Restore cached project or create defaults
+  const restored = typeof restoreCachedProject === 'function' && restoreCachedProject();
+  if (!restored) {
+    addNode('VideoSource');
+    setTimeout(() => addNode('Output'), 50);
+    setTimeout(() => {
+      const src = nodes.find(n => n.type === 'VideoSource');
+      const out = nodes.find(n => n.type === 'Output');
+      if (src) { src.x = 120; src.y = 280; }
+      if (out) { out.x = 580; out.y = 280; }
+      renderAll();
+    }, 100);
+  } else {
     renderAll();
-  }, 100);
+    autoSave();
+  }
 
   // Initialize WebGL, precompile shaders, start render loop
   if (initWebGL(fxCanvas)) {

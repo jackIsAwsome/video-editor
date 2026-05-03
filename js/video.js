@@ -7,6 +7,7 @@ function loadLocalVideo(event) {
   origVideo.src = url;
   origVideo.load();
   addChatMsg('ai', t('msgVideoLoadedLocal', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) }));
+  scheduleAutoSave();
   event.target.value = '';
 }
 
@@ -24,6 +25,7 @@ function setupDragDrop() {
       origVideo.src = url;
       origVideo.load();
       addChatMsg('ai', t('msgVideoLoaded', { name: file.name, size: (file.size / 1024 / 1024).toFixed(1) }));
+      scheduleAutoSave();
     });
   });
 }
@@ -82,6 +84,96 @@ function toggleEnlarge(which) {
     popup.style.width = '900px';
     popup.style.height = '580px';
     popup.classList.add('show');
+  }
+}
+
+// ── Project auto-save/restore ──────────────────────
+function autoSave() {
+  try {
+    const genEffects = typeof generatedEffectDefs !== 'undefined' ? generatedEffectDefs.map(d => ({
+      type: d.type, category: d.category, icon: d.icon, color: d.color,
+      inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
+      params: d.params, shader: d.shader, renderSrc: d.renderSrc || null,
+      vs: d.vs || null,
+      geometry: d.geometry ? {
+        vertices: Array.from(d.geometry.vertices || []),
+        attributes: d.geometry.attributes,
+        stride: d.geometry.stride,
+        vertexCount: d.geometry.vertexCount,
+        drawMode: d.geometry.drawMode
+      } : null
+    })) : [];
+    const state = {
+      version: 2,
+      nodes: nodes.map(n => ({ id: n.id, type: n.type, x: n.x, y: n.y, params: { ...n.params } })),
+      connections: connections.map(c => ({ from: c.from, to: c.to })),
+      nextId: nextId,
+      videoSrc: origVideo.src || '',
+      generatedEffects: genEffects,
+      viewOffset: typeof viewOffset !== 'undefined' ? { x: viewOffset.x, y: viewOffset.y } : { x: 0, y: 0 },
+      scale: typeof scale !== 'undefined' ? scale : 1
+    };
+    localStorage.setItem('cached_project', JSON.stringify(state));
+  } catch(e) {}
+}
+
+let _autoSaveTimer = 0;
+function scheduleAutoSave() {
+  clearTimeout(_autoSaveTimer);
+  _autoSaveTimer = setTimeout(autoSave, 500);
+}
+
+window.addEventListener('beforeunload', () => { autoSave(); });
+
+function restoreCachedProject() {
+  try {
+    const raw = localStorage.getItem('cached_project');
+    if (!raw) return false;
+    const state = JSON.parse(raw);
+    if (!state.nodes || !state.connections) return false;
+
+    nodes.length = 0;
+    connections.length = 0;
+    nextId = state.nextId || 1;
+
+    const defs = EffectRegistry.nodeDefs();
+    state.nodes.forEach(n => {
+      if (!defs[n.type]) return;
+      nodes.push({ id: n.id, type: n.type, x: n.x, y: n.y, params: { ...n.params } });
+    });
+    state.connections.forEach(c => {
+      connections.push({ from: c.from, to: c.to });
+    });
+
+    if (state.videoSrc && !origVideo.src) {
+      origVideo.src = state.videoSrc;
+      origVideo.load();
+    }
+
+    if (state.generatedEffects && state.generatedEffects.length > 0 && typeof generatedEffectDefs !== 'undefined') {
+      state.generatedEffects.forEach(def => {
+        if (!def.type || !def.shader) return;
+        if (generatedEffectDefs.some(d => d.type === def.type)) return;
+        EffectRegistry.register(def);
+        if (typeof compileEffectShader === 'function') compileEffectShader(def.shaderName);
+        generatedEffectDefs.push(def);
+        if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
+      });
+      if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
+      if (typeof buildSidebar === 'function') buildSidebar();
+    }
+
+    if (typeof viewOffset !== 'undefined' && state.viewOffset) {
+      viewOffset.x = state.viewOffset.x || 0;
+      viewOffset.y = state.viewOffset.y || 0;
+    }
+    if (typeof scale !== 'undefined' && state.scale != null) {
+      scale = state.scale;
+    }
+
+    return true;
+  } catch(e) {
+    return false;
   }
 }
 
