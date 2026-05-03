@@ -271,6 +271,101 @@ function setupTimeline() {
   updateTimeline();
 }
 
+// ── Audio track ─────────────────────────────────────
+let audioCtx = null;
+let audioSource = null;
+let audioAnalyser = null;
+let waveformAnimId = null;
+
+function setupAudioTrack() {
+  updateMuteUI();
+  origVideo.addEventListener('volumechange', () => {
+    document.getElementById('volume-slider').value = Math.round(origVideo.volume * 100);
+    updateMuteUI();
+  });
+  origVideo.addEventListener('loadedmetadata', initAudioContext);
+}
+
+function initAudioContext() {
+  if (audioCtx) return;
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    audioSource = audioCtx.createMediaElementSource(origVideo);
+    audioAnalyser = audioCtx.createAnalyser();
+    audioAnalyser.fftSize = 256;
+    audioAnalyser.smoothingTimeConstant = 0.7;
+    audioSource.connect(audioAnalyser);
+    audioAnalyser.connect(audioCtx.destination);
+    drawWaveform();
+  } catch (e) {}
+}
+
+function toggleMute() {
+  if (!origVideo.src) return;
+  origVideo.muted = !origVideo.muted;
+  updateMuteUI();
+}
+
+function updateMuteUI() {
+  const btn = document.getElementById('btn-mute');
+  if (!origVideo.src) {
+    btn.textContent = '🔇';
+    btn.classList.add('muted');
+    return;
+  }
+  if (origVideo.muted) {
+    btn.textContent = '🔇';
+    btn.classList.add('muted');
+  } else {
+    btn.textContent = '🔊';
+    btn.classList.remove('muted');
+  }
+}
+
+function updateVolume(val) {
+  if (!origVideo.src) return;
+  origVideo.volume = val / 100;
+  origVideo.muted = false;
+  updateMuteUI();
+}
+
+function drawWaveform() {
+  if (!audioAnalyser || !audioCtx) return;
+  const canvas = document.getElementById('audio-waveform');
+  const ctx = canvas.getContext('2d');
+
+  function draw() {
+    waveformAnimId = requestAnimationFrame(draw);
+
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width;
+    const h = rect.height;
+    if (w <= 0 || h <= 0 || canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    const bufferLength = audioAnalyser.frequencyBinCount;
+    const dataArray = new Uint8Array(bufferLength);
+    audioAnalyser.getByteFrequencyData(dataArray);
+
+    ctx.fillStyle = '#111';
+    ctx.fillRect(0, 0, w, h);
+
+    const barWidth = (w / bufferLength) * 2.2;
+    let x = 0;
+    for (let i = 0; i < bufferLength; i++) {
+      const barHeight = (dataArray[i] / 255) * h;
+      const alpha = origVideo.muted ? 0.2 : 0.75;
+      ctx.fillStyle = `rgba(233, 68, 96, ${alpha})`;
+      ctx.fillRect(x, h - barHeight, Math.max(barWidth - 1, 1), barHeight);
+      x += barWidth;
+    }
+  }
+
+  draw();
+}
+
 // ── Video export ─────────────────────────────────────
 let mediaRecorder = null;
 let recordedChunks = [];

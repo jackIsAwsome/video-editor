@@ -127,6 +127,14 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #seek-thumb { position: absolute; top: 50%; transform: translate(-50%,-50%); width: 14px; height: 14px; border-radius: 50%; background: #fff; left: 0%; pointer-events: none; opacity: 0; transition: opacity .1s; }
 #seek-bar:hover #seek-thumb, #seek-bar.seeking #seek-thumb { opacity: 1; }
 
+/* Audio track */
+#audio-track { height: 36px; background: var(--panel-bg); border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 10px; flex-shrink: 0; }
+#btn-mute { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer; font-size: 13px; display: flex; align-items: center; justify-content: center; transition: all .15s; flex-shrink: 0; padding: 0; }
+#btn-mute:hover { background: var(--accent); border-color: var(--accent); }
+#btn-mute.muted { background: #555; border-color: #555; opacity: 0.7; }
+#audio-waveform { flex: 1; height: 100%; background: #111; border-radius: 4px; }
+#volume-slider { width: 80px; height: 4px; accent-color: var(--accent); flex-shrink: 0; cursor: pointer; }
+
 /* Draggable popup */
 .video-popup { display: none; position: fixed; z-index: 100; min-width: 360px; min-height: 240px; background: #111; border: 1.5px solid var(--border); border-radius: 10px; box-shadow: 0 12px 40px rgba(0,0,0,.6); overflow: hidden; resize: both; flex-direction: column; }
 .video-popup.show { display: flex; }

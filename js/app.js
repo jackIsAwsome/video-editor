@@ -98,6 +98,8 @@ function init() {
   setupDragDrop();
   // Init timeline
   setupTimeline();
+  // Init audio track
+  setupAudioTrack();
 
   // Click video boxes to toggle play/pause
   document.getElementById('fx-box').addEventListener('click', () => {

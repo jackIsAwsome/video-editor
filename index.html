@@ -66,6 +66,13 @@
         </div>
         <span id="time-duration">00:00</span>
       </div>
+
+      <!-- Audio track -->
+      <div id="audio-track">
+        <button id="btn-mute" onclick="toggleMute()" data-i18n-title="muteUnmute" title="静音 / 取消静音">🔊</button>
+        <canvas id="audio-waveform"></canvas>
+        <input type="range" id="volume-slider" min="0" max="100" value="100" oninput="updateVolume(this.value)" data-i18n-title="volume" title="音量">
+      </div>
     </div>
 
     <!-- Chat sidebar -->

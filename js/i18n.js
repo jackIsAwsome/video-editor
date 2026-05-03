@@ -96,6 +96,8 @@ const I18N = (() => {
     msgDeleteConfirm:     { zh: '确定要删除生成的特效「{type}」吗？这将同时删除所有使用该特效的节点。', en: 'Delete generated effect "{type}"? This will also remove all nodes using it.' },
     msgDeleted:           { zh: '已删除生成的特效「{type}」及所有相关节点。', en: 'Deleted generated effect "{type}" and all related nodes.' },
     playPause:            { zh: '播放 / 暂停', en: 'Play / Pause' },
+    muteUnmute:           { zh: '静音 / 取消静音', en: 'Mute / Unmute' },
+    volume:               { zh: '音量', en: 'Volume' },
   };
 
   function t(key, params) {
