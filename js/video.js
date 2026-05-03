@@ -189,49 +189,19 @@ function fmtTime(s) {
   return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
 }
 
-function togglePlayPause() {
-  if (!origVideo.src) return;
-  if (origVideo.paused) {
-    origVideo.play().catch(() => {});
-  } else {
-    origVideo.pause();
-  }
-}
-
 function updateTimeline() {
-  const btn = document.getElementById('btn-playpause');
-  const cur = document.getElementById('time-current');
-  const dur = document.getElementById('time-duration');
   const playhead = document.getElementById('tl-playhead');
-
   if (!origVideo.src || !origVideo.duration) {
-    cur.textContent = '00:00';
-    dur.textContent = '00:00';
     playhead.style.left = '28px';
-    btn.textContent = '▶';
-    btn.classList.remove('playing');
     drawRuler();
-    drawVideoTrack();
     return;
   }
-
-  cur.textContent = fmtTime(origVideo.currentTime);
-  dur.textContent = fmtTime(origVideo.duration);
-
-  // Playhead position
   const labelW = 28;
   const tracks = document.getElementById('tl-tracks');
   const canvasW = tracks.clientWidth - labelW;
-  const pct = origVideo.duration > 0 ? origVideo.currentTime / origVideo.duration : 0;
+  const pct = origVideo.currentTime / origVideo.duration;
   playhead.style.left = (labelW + pct * canvasW) + 'px';
-
-  // Button state
-  btn.textContent = origVideo.paused ? '▶' : '⏸';
-  if (origVideo.paused) btn.classList.remove('playing');
-  else btn.classList.add('playing');
-
   drawRuler();
-  drawVideoTrack();
 }
 
 function pickTickInterval(duration, pxPerSec) {
@@ -270,7 +240,7 @@ function drawRuler() {
   for (let t = 0; t <= duration + minor / 2; t += minor) {
     const x = Math.min(t, duration) * pxPerSec;
     ctx.beginPath();
-    ctx.moveTo(x, h - 5);
+    ctx.moveTo(x, h - 4);
     ctx.lineTo(x, h);
     ctx.stroke();
   }
@@ -283,12 +253,12 @@ function drawRuler() {
   for (let t = 0; t <= duration + major / 2; t += major) {
     const x = Math.min(t, duration) * pxPerSec;
     ctx.beginPath();
-    ctx.moveTo(x, h - 11);
+    ctx.moveTo(x, h - 9);
     ctx.lineTo(x, h);
     ctx.stroke();
     const label = fmtTime(Math.min(t, duration));
-    const tx = Math.max(3, Math.min(w - ctx.measureText(label).width - 3, x + 3));
-    ctx.fillText(label, tx, 7);
+    const tx = Math.max(2, Math.min(w - ctx.measureText(label).width - 2, x + 2));
+    ctx.fillText(label, tx, 5);
   }
 
   // Playhead triangle
@@ -296,67 +266,11 @@ function drawRuler() {
   const px = pct * w;
   ctx.fillStyle = '#e94560';
   ctx.beginPath();
-  ctx.moveTo(px - 5, 0);
-  ctx.lineTo(px + 5, 0);
-  ctx.lineTo(px, 9);
+  ctx.moveTo(px - 4, 0);
+  ctx.lineTo(px + 4, 0);
+  ctx.lineTo(px, 7);
   ctx.closePath();
   ctx.fill();
-}
-
-function drawVideoTrack() {
-  const canvas = document.getElementById('tl-video-canvas');
-  const rect = canvas.getBoundingClientRect();
-  if (rect.width <= 0 || rect.height <= 0) return;
-  if (canvas.width !== rect.width || canvas.height !== rect.height) {
-    canvas.width = rect.width;
-    canvas.height = rect.height;
-  }
-  const ctx = canvas.getContext('2d');
-  const w = canvas.width;
-  const h = canvas.height;
-
-  ctx.fillStyle = '#0d1117';
-  ctx.fillRect(0, 0, w, h);
-
-  if (!origVideo.duration) return;
-
-  const barY = 8;
-  const barH = h - 16;
-
-  // Clip bar background
-  ctx.fillStyle = '#1b3a1b';
-  ctx.beginPath();
-  ctx.roundRect(0, barY, w, barH, 3);
-  ctx.fill();
-
-  // Buffered
-  if (origVideo.buffered.length > 0) {
-    const bufEnd = origVideo.buffered.end(origVideo.buffered.length - 1);
-    const bufW = (bufEnd / origVideo.duration) * w;
-    ctx.fillStyle = 'rgba(255,255,255,0.1)';
-    ctx.beginPath();
-    ctx.roundRect(0, barY, bufW, barH, 3);
-    ctx.fill();
-  }
-
-  // Progress
-  const progW = (origVideo.currentTime / origVideo.duration) * w;
-  if (progW > 0) {
-    ctx.fillStyle = 'rgba(76,175,80,0.35)';
-    ctx.beginPath();
-    ctx.roundRect(0, barY, progW, barH, 3);
-    ctx.fill();
-  }
-
-  // Playhead line on video track
-  ctx.strokeStyle = '#e94560';
-  ctx.lineWidth = 1;
-  ctx.setLineDash([2, 3]);
-  ctx.beginPath();
-  ctx.moveTo(progW, 0);
-  ctx.lineTo(progW, h);
-  ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 function startSeek(e) {
@@ -377,7 +291,7 @@ function startSeek(e) {
 
 function applySeek(e) {
   if (!origVideo.duration) return;
-  const canvas = document.getElementById('tl-video-canvas');
+  const canvas = document.getElementById('tl-audio-canvas');
   const rect = canvas.getBoundingClientRect();
   const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   origVideo.currentTime = pct * origVideo.duration;
@@ -385,9 +299,7 @@ function applySeek(e) {
 }
 
 function setupTimeline() {
-  // Ruler canvas click → seek
   document.getElementById('tl-ruler-canvas').addEventListener('mousedown', startSeek);
-  // Video events → update
   origVideo.addEventListener('timeupdate', updateTimeline);
   origVideo.addEventListener('play', updateTimeline);
   origVideo.addEventListener('pause', updateTimeline);
@@ -395,22 +307,16 @@ function setupTimeline() {
   origVideo.addEventListener('loadeddata', updateTimeline);
   origVideo.addEventListener('seeked', updateTimeline);
   updateTimeline();
-  // Handle resize
-  window.addEventListener('resize', () => { drawRuler(); drawVideoTrack(); });
+  window.addEventListener('resize', () => { drawRuler(); });
 }
 
-// ── Audio track ─────────────────────────────────────
+// ── Audio waveform ──────────────────────────────────
 let audioCtx = null;
 let audioSource = null;
 let audioAnalyser = null;
 let waveformAnimId = null;
 
 function setupAudioTrack() {
-  updateMuteUI();
-  origVideo.addEventListener('volumechange', () => {
-    document.getElementById('volume-slider').value = Math.round(origVideo.volume * 100);
-    updateMuteUI();
-  });
   origVideo.addEventListener('loadedmetadata', initAudioContext);
 }
 
@@ -426,35 +332,6 @@ function initAudioContext() {
     audioAnalyser.connect(audioCtx.destination);
     drawWaveform();
   } catch (e) {}
-}
-
-function toggleMute() {
-  if (!origVideo.src) return;
-  origVideo.muted = !origVideo.muted;
-  updateMuteUI();
-}
-
-function updateMuteUI() {
-  const btn = document.getElementById('btn-mute');
-  if (!origVideo.src) {
-    btn.textContent = '🔇';
-    btn.classList.add('muted');
-    return;
-  }
-  if (origVideo.muted) {
-    btn.textContent = '🔇';
-    btn.classList.add('muted');
-  } else {
-    btn.textContent = '🔊';
-    btn.classList.remove('muted');
-  }
-}
-
-function updateVolume(val) {
-  if (!origVideo.src) return;
-  origVideo.volume = val / 100;
-  origVideo.muted = false;
-  updateMuteUI();
 }
 
 function drawWaveform() {
@@ -482,7 +359,7 @@ function drawWaveform() {
     ctx.fillRect(0, 0, w, h);
 
     const barW = (w / bufferLength) * 2.0;
-    const alpha = origVideo.muted ? 0.15 : 0.65;
+    const alpha = 0.65;
     let x = 0;
     for (let i = 0; i < bufferLength; i++) {
       const barH = (dataArray[i] / 255) * h;

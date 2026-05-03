@@ -58,19 +58,10 @@
       <!-- Timeline -->
       <div id="timeline-wrap">
         <div id="tl-header">
-          <button id="btn-playpause" onclick="togglePlayPause()" data-i18n-title="playPause" title="Play / Pause">▶</button>
-          <span id="time-current">00:00</span>
           <div id="tl-ruler-wrap"><canvas id="tl-ruler-canvas"></canvas></div>
-          <span id="time-duration">00:00</span>
-          <button id="btn-mute" onclick="toggleMute()" data-i18n-title="muteUnmute" title="静音 / 取消静音">🔊</button>
-          <input type="range" id="volume-slider" min="0" max="100" value="100" oninput="updateVolume(this.value)" data-i18n-title="volume" title="音量">
         </div>
         <div id="tl-tracks" onmousedown="startSeek(event)">
           <div id="tl-playhead"></div>
-          <div class="tl-track" id="tl-video-track">
-            <span class="tl-label">V</span>
-            <div class="tl-canvas-wrap"><canvas id="tl-video-canvas"></canvas></div>
-          </div>
           <div class="tl-track" id="tl-audio-track">
             <span class="tl-label">A</span>
             <div class="tl-canvas-wrap"><canvas id="tl-audio-canvas"></canvas></div>
