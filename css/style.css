@@ -47,7 +47,8 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 #fx-sidebar .cat-body button .shared-by { font-size: 10px; color: var(--text2); }
 
 /* Node editor */
-#node-editor-wrap { flex: 1; position: relative; overflow: hidden; background: radial-gradient(circle, #1a1a2e 0%, #111 100%); background-color: #1a1a2e; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 32px 32px; min-width: 0; }
+#node-editor-wrap { flex: 1; position: relative; overflow: hidden; background: radial-gradient(circle, #1a1a2e 0%, #111 100%); background-color: #1a1a2e; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 32px 32px; min-width: 0; cursor: grab; }
+#node-editor-wrap.grabbing { cursor: grabbing; }
 #node-canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1; }
 #node-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; }
 

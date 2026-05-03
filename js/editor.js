@@ -8,6 +8,8 @@ let selectedNode = null;
 let connectingFrom = null;
 let dragNode = null;
 let dragOffset = { x: 0, y: 0 };
+let viewOffset = { x: 0, y: 0 };
+let panning = null;
 
 function addNode(type) {
   const wrap = document.getElementById('node-editor-wrap');
@@ -99,6 +101,7 @@ function renderNode(node) {
 
 function renderAll() {
   document.getElementById('node-layer').innerHTML = '';
+  applyViewTransform();
   nodes.forEach(n => renderNode(n));
   drawConnections();
 }
@@ -328,6 +331,10 @@ function disconnectNode(id) {
   renderAll();
 }
 
+function applyViewTransform() {
+  document.getElementById('node-layer').style.transform = `translate(${viewOffset.x}px, ${viewOffset.y}px)`;
+}
+
 // Mouse events
 document.addEventListener('mousemove', e => {
   if (dragNode) {
@@ -337,6 +344,12 @@ document.addEventListener('mousemove', e => {
     if (el) { el.style.left = dragNode.x + 'px'; el.style.top = dragNode.y + 'px'; }
     drawConnections();
   }
+  if (panning) {
+    viewOffset.x = e.clientX - panning.sx;
+    viewOffset.y = e.clientY - panning.sy;
+    applyViewTransform();
+    drawConnections();
+  }
   if (connectingFrom) {
     connectingFrom.mx = e.clientX;
     connectingFrom.my = e.clientY;
@@ -344,11 +357,21 @@ document.addEventListener('mousemove', e => {
   }
 });
 
-document.addEventListener('mouseup', () => { dragNode = null; });
+document.addEventListener('mouseup', () => {
+  dragNode = null;
+  if (panning) {
+    panning = null;
+    document.getElementById('node-editor-wrap').classList.remove('grabbing');
+  }
+});
 
 // Editor wrap events
 document.getElementById('node-editor-wrap').addEventListener('mousedown', e => {
   if (e.target === e.currentTarget || e.target.id === 'node-canvas' || e.target.id === 'node-layer') {
+    if (e.button === 0) {
+      panning = { sx: e.clientX - viewOffset.x, sy: e.clientY - viewOffset.y };
+      e.currentTarget.classList.add('grabbing');
+    }
     document.querySelectorAll('.node.selected').forEach(el => el.classList.remove('selected'));
     selectedNode = null;
   }
