@@ -9,6 +9,7 @@ let connectingFrom = null;
 let dragNode = null;
 let dragOffset = { x: 0, y: 0 };
 let viewOffset = { x: 0, y: 0 };
+let scale = 1;
 let panning = null;
 
 function addNode(type) {
@@ -332,7 +333,8 @@ function disconnectNode(id) {
 }
 
 function applyViewTransform() {
-  document.getElementById('node-layer').style.transform = `translate(${viewOffset.x}px, ${viewOffset.y}px)`;
+  document.getElementById('node-layer').style.transform =
+    `translate(${viewOffset.x}px, ${viewOffset.y}px) scale(${scale})`;
 }
 
 // Mouse events
@@ -389,6 +391,26 @@ document.getElementById('node-editor-wrap').addEventListener('contextmenu', e =>
     showCtxMenu(e.clientX, e.clientY, null);
   }
 });
+
+// Wheel zoom
+document.getElementById('node-editor-wrap').addEventListener('wheel', e => {
+  e.preventDefault();
+  const wrap = document.getElementById('node-editor-wrap');
+  const rect = wrap.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
+  const newScale = Math.max(0.15, Math.min(5, scale * factor));
+
+  // Zoom toward cursor
+  viewOffset.x = mx - (mx - viewOffset.x) * (newScale / scale);
+  viewOffset.y = my - (my - viewOffset.y) * (newScale / scale);
+  scale = newScale;
+
+  applyViewTransform();
+  drawConnections();
+}, { passive: false });
 
 // Keyboard
 document.addEventListener('keydown', e => {
