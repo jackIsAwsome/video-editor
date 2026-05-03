@@ -184,6 +184,11 @@ function importProject(event) {
 }
 
 // ── Timeline ───────────────────────────────────────
+function fmtTime(s) {
+  const m = Math.floor(s / 60), sec = Math.floor(s % 60);
+  return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
+}
+
 function togglePlayPause() {
   if (!origVideo.src) return;
   if (origVideo.paused) {
@@ -197,54 +202,172 @@ function updateTimeline() {
   const btn = document.getElementById('btn-playpause');
   const cur = document.getElementById('time-current');
   const dur = document.getElementById('time-duration');
-  const prog = document.getElementById('seek-progress');
-  const thumb = document.getElementById('seek-thumb');
-  const buf = document.getElementById('seek-buffered');
+  const playhead = document.getElementById('tl-playhead');
 
   if (!origVideo.src || !origVideo.duration) {
     cur.textContent = '00:00';
     dur.textContent = '00:00';
-    prog.style.width = '0%';
-    thumb.style.left = '0%';
-    buf.style.width = '0%';
+    playhead.style.left = '28px';
     btn.textContent = '▶';
     btn.classList.remove('playing');
+    drawRuler();
+    drawVideoTrack();
     return;
   }
 
-  const fmt = (s) => {
-    const m = Math.floor(s / 60), sec = Math.floor(s % 60);
-    return String(m).padStart(2, '0') + ':' + String(sec).padStart(2, '0');
-  };
+  cur.textContent = fmtTime(origVideo.currentTime);
+  dur.textContent = fmtTime(origVideo.duration);
 
-  cur.textContent = fmt(origVideo.currentTime);
-  dur.textContent = fmt(origVideo.duration);
+  // Playhead position
+  const labelW = 28;
+  const tracks = document.getElementById('tl-tracks');
+  const canvasW = tracks.clientWidth - labelW;
+  const pct = origVideo.duration > 0 ? origVideo.currentTime / origVideo.duration : 0;
+  playhead.style.left = (labelW + pct * canvasW) + 'px';
 
-  const pct = origVideo.duration > 0 ? (origVideo.currentTime / origVideo.duration) * 100 : 0;
-  prog.style.width = pct + '%';
-  thumb.style.left = pct + '%';
+  // Button state
+  btn.textContent = origVideo.paused ? '▶' : '⏸';
+  if (origVideo.paused) btn.classList.remove('playing');
+  else btn.classList.add('playing');
+
+  drawRuler();
+  drawVideoTrack();
+}
+
+function pickTickInterval(duration, pxPerSec) {
+  const minPx = 50;
+  const candidates = [0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
+  for (const c of candidates) {
+    if (c * pxPerSec >= minPx) return { major: c, minor: c / (c >= 10 ? 2 : c >= 2 ? 2 : 2) };
+  }
+  return { major: 600, minor: 60 };
+}
+
+function drawRuler() {
+  const canvas = document.getElementById('tl-ruler-canvas');
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  if (canvas.width !== rect.width || canvas.height !== rect.height) {
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+  }
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(0, 0, w, h);
+
+  if (!origVideo.duration) return;
+
+  const duration = origVideo.duration;
+  const pxPerSec = w / duration;
+  const { major, minor } = pickTickInterval(duration, pxPerSec);
+
+  // Minor ticks
+  ctx.strokeStyle = '#2a2a3a';
+  ctx.lineWidth = 1;
+  for (let t = 0; t <= duration + minor / 2; t += minor) {
+    const x = Math.min(t, duration) * pxPerSec;
+    ctx.beginPath();
+    ctx.moveTo(x, h - 5);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+  }
+
+  // Major ticks + labels
+  ctx.strokeStyle = '#555';
+  ctx.fillStyle = '#9090a0';
+  ctx.font = '9px Consolas, monospace';
+  ctx.textBaseline = 'middle';
+  for (let t = 0; t <= duration + major / 2; t += major) {
+    const x = Math.min(t, duration) * pxPerSec;
+    ctx.beginPath();
+    ctx.moveTo(x, h - 11);
+    ctx.lineTo(x, h);
+    ctx.stroke();
+    const label = fmtTime(Math.min(t, duration));
+    const tx = Math.max(3, Math.min(w - ctx.measureText(label).width - 3, x + 3));
+    ctx.fillText(label, tx, 7);
+  }
+
+  // Playhead triangle
+  const pct = duration > 0 ? origVideo.currentTime / duration : 0;
+  const px = pct * w;
+  ctx.fillStyle = '#e94560';
+  ctx.beginPath();
+  ctx.moveTo(px - 5, 0);
+  ctx.lineTo(px + 5, 0);
+  ctx.lineTo(px, 9);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawVideoTrack() {
+  const canvas = document.getElementById('tl-video-canvas');
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  if (canvas.width !== rect.width || canvas.height !== rect.height) {
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+  }
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, w, h);
+
+  if (!origVideo.duration) return;
+
+  const barY = 8;
+  const barH = h - 16;
+
+  // Clip bar background
+  ctx.fillStyle = '#1b3a1b';
+  ctx.beginPath();
+  ctx.roundRect(0, barY, w, barH, 3);
+  ctx.fill();
 
   // Buffered
   if (origVideo.buffered.length > 0) {
     const bufEnd = origVideo.buffered.end(origVideo.buffered.length - 1);
-    const bufPct = origVideo.duration > 0 ? (bufEnd / origVideo.duration) * 100 : 0;
-    buf.style.width = bufPct + '%';
+    const bufW = (bufEnd / origVideo.duration) * w;
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.beginPath();
+    ctx.roundRect(0, barY, bufW, barH, 3);
+    ctx.fill();
   }
 
-  btn.textContent = origVideo.paused ? '▶' : '⏸';
-  if (origVideo.paused) btn.classList.remove('playing');
-  else btn.classList.add('playing');
+  // Progress
+  const progW = (origVideo.currentTime / origVideo.duration) * w;
+  if (progW > 0) {
+    ctx.fillStyle = 'rgba(76,175,80,0.35)';
+    ctx.beginPath();
+    ctx.roundRect(0, barY, progW, barH, 3);
+    ctx.fill();
+  }
+
+  // Playhead line on video track
+  ctx.strokeStyle = '#e94560';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 3]);
+  ctx.beginPath();
+  ctx.moveTo(progW, 0);
+  ctx.lineTo(progW, h);
+  ctx.stroke();
+  ctx.setLineDash([]);
 }
 
 function startSeek(e) {
-  const bar = document.getElementById('seek-bar');
-  bar.classList.add('seeking');
   applySeek(e);
+  const tracks = document.getElementById('tl-tracks');
+  tracks.classList.add('seeking');
 
   function onMove(ev) { applySeek(ev); }
   function onUp(ev) {
     applySeek(ev);
-    bar.classList.remove('seeking');
+    tracks.classList.remove('seeking');
     document.removeEventListener('mousemove', onMove);
     document.removeEventListener('mouseup', onUp);
   }
@@ -254,14 +377,17 @@ function startSeek(e) {
 
 function applySeek(e) {
   if (!origVideo.duration) return;
-  const bar = document.getElementById('seek-bar');
-  const rect = bar.getBoundingClientRect();
+  const canvas = document.getElementById('tl-video-canvas');
+  const rect = canvas.getBoundingClientRect();
   const pct = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
   origVideo.currentTime = pct * origVideo.duration;
   updateTimeline();
 }
 
 function setupTimeline() {
+  // Ruler canvas click → seek
+  document.getElementById('tl-ruler-canvas').addEventListener('mousedown', startSeek);
+  // Video events → update
   origVideo.addEventListener('timeupdate', updateTimeline);
   origVideo.addEventListener('play', updateTimeline);
   origVideo.addEventListener('pause', updateTimeline);
@@ -269,6 +395,8 @@ function setupTimeline() {
   origVideo.addEventListener('loadeddata', updateTimeline);
   origVideo.addEventListener('seeked', updateTimeline);
   updateTimeline();
+  // Handle resize
+  window.addEventListener('resize', () => { drawRuler(); drawVideoTrack(); });
 }
 
 // ── Audio track ─────────────────────────────────────
@@ -331,35 +459,36 @@ function updateVolume(val) {
 
 function drawWaveform() {
   if (!audioAnalyser || !audioCtx) return;
-  const canvas = document.getElementById('audio-waveform');
+  const canvas = document.getElementById('tl-audio-canvas');
   const ctx = canvas.getContext('2d');
 
   function draw() {
     waveformAnimId = requestAnimationFrame(draw);
 
     const rect = canvas.getBoundingClientRect();
-    const w = rect.width;
-    const h = rect.height;
-    if (w <= 0 || h <= 0 || canvas.width !== w || canvas.height !== h) {
-      canvas.width = w;
-      canvas.height = h;
+    if (rect.width <= 0 || rect.height <= 0) return;
+    if (canvas.width !== rect.width || canvas.height !== rect.height) {
+      canvas.width = rect.width;
+      canvas.height = rect.height;
     }
+    const w = canvas.width;
+    const h = canvas.height;
 
     const bufferLength = audioAnalyser.frequencyBinCount;
     const dataArray = new Uint8Array(bufferLength);
     audioAnalyser.getByteFrequencyData(dataArray);
 
-    ctx.fillStyle = '#111';
+    ctx.fillStyle = '#0d1117';
     ctx.fillRect(0, 0, w, h);
 
-    const barWidth = (w / bufferLength) * 2.2;
+    const barW = (w / bufferLength) * 2.0;
+    const alpha = origVideo.muted ? 0.15 : 0.65;
     let x = 0;
     for (let i = 0; i < bufferLength; i++) {
-      const barHeight = (dataArray[i] / 255) * h;
-      const alpha = origVideo.muted ? 0.2 : 0.75;
-      ctx.fillStyle = `rgba(233, 68, 96, ${alpha})`;
-      ctx.fillRect(x, h - barHeight, Math.max(barWidth - 1, 1), barHeight);
-      x += barWidth;
+      const barH = (dataArray[i] / 255) * h;
+      ctx.fillStyle = `rgba(233,68,96,${alpha})`;
+      ctx.fillRect(x, h - barH, Math.max(barW - 1, 1), barH);
+      x += barW;
     }
   }
 
