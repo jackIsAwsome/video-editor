@@ -100,6 +100,31 @@ const I18N = (() => {
     playPause:            { zh: '播放 / 暂停', en: 'Play / Pause' },
     muteUnmute:           { zh: '静音 / 取消静音', en: 'Mute / Unmute' },
     volume:               { zh: '音量', en: 'Volume' },
+
+    // ── Cloud / server ──
+    cloudSave:            { zh: '☁️ 云保存', en: '☁️ Cloud Save' },
+    cloudLoad:            { zh: '☁️ 云加载', en: '☁️ Cloud Load' },
+    marketplaceTitle:     { zh: '特效市场', en: 'Effect Marketplace' },
+    marketplaceSearch:    { zh: '搜索特效...', en: 'Search effects...' },
+    marketplaceTooltip:   { zh: '特效市场', en: 'Effect Marketplace' },
+    msgRegisterCloud:     { zh: '注册成功（已同步到云端）', en: 'Registered (synced to cloud)' },
+    msgRegisterFailed:    { zh: '注册失败，请稍后再试', en: 'Registration failed, please try again' },
+    msgLoginCloud:        { zh: '登录成功（已连接到云端）', en: 'Logged in (connected to cloud)' },
+    msgSharedCloud:       { zh: '已上传特效「{type}」到云端市场', en: 'Uploaded effect "{type}" to cloud marketplace' },
+    msgShareFailed:       { zh: '云端上传失败', en: 'Cloud upload failed' },
+    msgEffectAlreadyHave: { zh: '你已经拥有特效「{type}」', en: 'You already have effect "{type}"' },
+    msgEffectDownloaded:  { zh: '已下载特效「{type}」并添加到编辑器', en: 'Downloaded effect "{type}" and added to editor' },
+    msgEffectDownloadFailed: { zh: '下载特效失败', en: 'Failed to download effect' },
+    msgServerUnavailable: { zh: '服务器不可用，请先启动后端服务', en: 'Server unavailable. Please start the backend service first.' },
+    msgNeedLoginCloud:    { zh: '请先登录后再使用云功能', en: 'Please login before using cloud features.' },
+    msgCloudSaved:        { zh: '工程「{name}」已保存到云端', en: 'Project "{name}" saved to cloud' },
+    msgCloudSaveFailed:   { zh: '云保存失败', en: 'Cloud save failed' },
+    msgCloudLoadFailed:   { zh: '云加载失败', en: 'Cloud load failed' },
+    msgNoCloudProjects:   { zh: '云端没有保存的工程', en: 'No cloud projects found' },
+    msgCloudProjectList:  { zh: '云端工程列表', en: 'Cloud project list' },
+    msgCloudLoadPrompt:   { zh: '请输入序号加载工程（取消则不加载）', en: 'Enter number to load (or cancel)' },
+    msgCloudSaveName:     { zh: '输入工程名称:', en: 'Enter project name:' },
+    msgNeedReLogin:       { zh: '请重新登录以使用云功能（你的登录信息未同步到云端）', en: 'Please re-login to use cloud features (your session is not synced to the cloud)' },
   };
 
   function t(key, params) {

@@ -150,6 +150,10 @@ function autoSave() {
       scale: typeof scale !== 'undefined' ? scale : 1
     };
     localStorage.setItem('cached_project', JSON.stringify(state));
+    // Fire-and-forget cloud save
+    if (typeof API !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
+      API.saveProject('auto-save', state).catch(() => {});
+    }
   } catch(e) {}
 }
 
@@ -309,6 +313,139 @@ function importProject(event) {
   };
   reader.readAsText(file);
   event.target.value = '';
+}
+
+// ── Cloud save/load ──────────────────────────────────
+
+async function saveToCloud() {
+  if (typeof API === 'undefined') {
+    addChatMsg('ai', t('msgServerUnavailable'));
+    return;
+  }
+  if (!currentUser) {
+    addChatMsg('ai', t('msgNeedLoginCloud'));
+    return;
+  }
+  const name = prompt(t('msgCloudSaveName') || '输入工程名称:', 'My Project');
+  if (!name) return;
+  const genEffects = generatedEffectDefs.map(d => ({
+    type: d.type, category: d.category, icon: d.icon, color: d.color,
+    inputs: d.inputs, outputs: d.outputs, shaderName: d.shaderName,
+    params: d.params, shader: d.shader, renderSrc: d.renderSrc || null,
+    vs: d.vs || null,
+    geometry: d.geometry ? {
+      vertices: Array.from(d.geometry.vertices || []),
+      attributes: d.geometry.attributes,
+      stride: d.geometry.stride,
+      vertexCount: d.geometry.vertexCount,
+      drawMode: d.geometry.drawMode
+    } : null
+  }));
+  const state = {
+    version: 2,
+    nodes: nodes.map(n => ({ id: n.id, type: n.type, x: n.x, y: n.y, params: { ...n.params } })),
+    connections: connections.map(c => ({ from: c.from, to: c.to })),
+    nextId: nextId,
+    videoSrc: origVideo.src || '',
+    generatedEffects: genEffects
+  };
+  const result = await API.saveProject(name, state);
+  if (result._offline) {
+    addChatMsg('ai', t('msgServerUnavailable'));
+    return;
+  }
+  if (result._unauthorized) {
+    addChatMsg('ai', t('msgNeedReLogin'));
+    return;
+  }
+  if (result.ok) {
+    addChatMsg('ai', t('msgCloudSaved', { name: name }));
+  } else {
+    addChatMsg('ai', t('msgCloudSaveFailed') + ': ' + (result.msg || ''));
+  }
+}
+
+async function loadFromCloud() {
+  if (typeof API === 'undefined') {
+    addChatMsg('ai', t('msgServerUnavailable'));
+    return;
+  }
+  if (!currentUser) {
+    addChatMsg('ai', t('msgNeedLoginCloud'));
+    return;
+  }
+  const result = await API.listProjects();
+  if (result._offline) {
+    addChatMsg('ai', t('msgServerUnavailable'));
+    return;
+  }
+  if (!result.ok) {
+    addChatMsg('ai', t('msgCloudLoadFailed') + ': ' + (result.msg || ''));
+    return;
+  }
+  if (!result.projects || result.projects.length === 0) {
+    addChatMsg('ai', t('msgNoCloudProjects'));
+    return;
+  }
+
+  // Show project list in chat
+  let msg = t('msgCloudProjectList') + ':\n';
+  result.projects.forEach((p, i) => {
+    msg += `  ${i + 1}. ${p.name} (${p.updated_at})\n`;
+  });
+  msg += '\n' + t('msgCloudLoadPrompt');
+
+  // Ask which to load
+  const idx = parseInt(prompt(msg, '1'));
+  if (isNaN(idx) || idx < 1 || idx > result.projects.length) return;
+
+  const loadResult = await API.getProject(result.projects[idx - 1].id);
+  if (!loadResult.ok) {
+    addChatMsg('ai', t('msgCloudLoadFailed') + ': ' + (loadResult.msg || ''));
+    return;
+  }
+
+  const project = loadResult.project.data;
+  if (!project.nodes || !project.connections) {
+    addChatMsg('ai', t('importFailed'));
+    return;
+  }
+
+  // Restore project
+  nodes.length = 0;
+  connections.length = 0;
+  nextId = project.nextId || 1;
+
+  const defs = EffectRegistry.nodeDefs();
+  project.nodes.forEach(n => {
+    if (!defs[n.type]) return;
+    nodes.push({ id: n.id, type: n.type, x: n.x, y: n.y, params: { ...n.params } });
+  });
+  project.connections.forEach(c => {
+    connections.push({ from: c.from, to: c.to });
+  });
+
+  if (project.generatedEffects && project.generatedEffects.length > 0) {
+    project.generatedEffects.forEach(def => {
+      if (!def.type || !def.shader) return;
+      if (generatedEffectDefs.some(d => d.type === def.type)) return;
+      EffectRegistry.register(def);
+      if (typeof compileEffectShader === 'function') compileEffectShader(def.shaderName);
+      generatedEffectDefs.push(def);
+      if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
+    });
+    if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
+    if (typeof buildSidebar === 'function') buildSidebar();
+  }
+
+  if (project.videoSrc && !origVideo.src) {
+    origVideo.src = project.videoSrc;
+    origVideo.load();
+  }
+
+  renderAll();
+  autoSave();
+  addChatMsg('ai', t('msgProjectImported', { nodes: nodes.length, conns: connections.length }));
 }
 
 // ── Timeline ───────────────────────────────────────

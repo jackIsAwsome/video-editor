@@ -16,6 +16,8 @@
     <button onclick="exportProject()" data-i18n="exportProject">💾 导出工程</button>
     <button onclick="document.getElementById('project-file-input').click()" data-i18n="importProject">📥 导入工程</button>
     <button onclick="newProject()" style="background:#555;border-color:#666;" data-i18n="newProject">📄 新建工程</button>
+    <button onclick="saveToCloud()" style="background:#2e7d32;border-color:#2e7d32;" data-i18n="cloudSave">☁️ 云保存</button>
+    <button onclick="loadFromCloud()" style="background:#2e7d32;border-color:#2e7d32;" data-i18n="cloudLoad">☁️ 云加载</button>
     <span class="sep"></span>
     <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;" data-i18n="exportVideo">🎥 导出视频</button>
     <button id="lang-switch" onclick="toggleLang()" style="background:#333;border-color:#555;font-size:12px;">🌐 EN</button>
@@ -72,7 +74,7 @@
 
     <!-- Chat sidebar -->
     <div id="chat-sidebar">
-      <div id="chat-header"><span class="dot"></span> <span data-i18n="aiAssistant">AI 助手</span><button id="btn-settings" onclick="toggleSettings()" data-i18n-title="settingsTooltip" title="设置API Key">⚙</button></div>
+      <div id="chat-header"><span class="dot"></span> <span data-i18n="aiAssistant">AI 助手</span><button id="btn-marketplace" onclick="showMarketplace()" data-i18n-title="marketplaceTooltip" title="特效市场">🏪</button><button id="btn-settings" onclick="toggleSettings()" data-i18n-title="settingsTooltip" title="设置API Key">⚙</button></div>
       <div id="settings-panel">
         <div class="settings-title" data-i18n="settingsTitle">DeepSeek API 设置</div>
         <label for="api-key-input">API Key</label>
@@ -81,6 +83,16 @@
           <button onclick="saveSettings()" data-i18n="settingsSave">保存</button>
           <button onclick="toggleSettings()" data-i18n="settingsCancel">取消</button>
         </div>
+      </div>
+      <div id="marketplace-panel">
+        <div class="marketplace-header">
+          <span data-i18n="marketplaceTitle">特效市场</span>
+          <button onclick="hideMarketplace()" class="close-btn" data-i18n-title="closeBtn" title="关闭">✕</button>
+        </div>
+        <div class="marketplace-search">
+          <input type="text" id="marketplace-search-input" data-i18n-placeholder="marketplaceSearch" placeholder="搜索特效..." oninput="loadMarketplace(this.value, 1)">
+        </div>
+        <div id="marketplace-list"></div>
       </div>
       <div id="login-panel">
         <div class="login-title" data-i18n="loginTitle">欢迎使用视频特效编辑器</div>
@@ -159,6 +171,7 @@
 <script src="effects/rotate.js"></script>
 <script src="effects/text3d.js"></script>
 <script src="effects/box3d.js"></script>
+<script src="js/api.js"></script>
 <script src="js/i18n.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/editor.js"></script>

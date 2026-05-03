@@ -78,11 +78,26 @@ function saveSharedEffects(defs) {
   localStorage.setItem('shared_effects', JSON.stringify(defs));
 }
 
-function shareEffect(type) {
+async function shareEffect(type) {
   if (!currentUser) { addChatMsg('ai', t('msgNeedLoginShare')); return; }
   const def = generatedEffectDefs.find(d => d.type === type);
   if (!def) { addChatMsg('ai', t('msgEffectNotFound', { type: type })); return; }
 
+  // Upload to server (try regardless, handle offline gracefully)
+  let uploadedToCloud = false;
+  if (typeof API !== 'undefined') {
+    const result = await API.uploadEffect(def);
+    if (result.ok) {
+      def._serverId = result.effect.id;
+      saveGeneratedEffects();
+      uploadedToCloud = true;
+      addChatMsg('ai', t('msgSharedCloud', { type: type }));
+    } else if (!result._offline) {
+      addChatMsg('ai', t('msgShareFailed') + ': ' + (result.msg || ''));
+    }
+  }
+
+  // Also save to local shared_effects (for same-browser fallback)
   const shared = getSharedEffects();
   const existing = shared.findIndex(d => d.type === type && d.sharedBy === currentUser);
   const entry = {
@@ -109,7 +124,9 @@ function shareEffect(type) {
   saveSharedEffects(shared);
   loadSharedEffects();
   buildSidebar();
-  addChatMsg('ai', t('msgShared', { type: type }));
+  if (!uploadedToCloud) {
+    addChatMsg('ai', t('msgShared', { type: type }));
+  }
 }
 
 function unshareEffect(type) {
@@ -130,11 +147,32 @@ function unshareEffect(type) {
   addChatMsg('ai', t('msgUnshared', { type: type }));
 }
 
-function loadSharedEffects() {
-  const shared = getSharedEffects();
+async function loadSharedEffects() {
   const registered = new Set(EffectRegistry.all().map(e => e.type));
   const genTypes = new Set(generatedEffectDefs.map(d => d.type));
 
+  // Load from server marketplace
+  if (typeof API !== 'undefined') {
+    const result = await API.getMarketplace('', 'newest', 1, 100);
+    if (result.ok && result.effects) {
+      result.effects.forEach(def => {
+        if (registered.has(def.type)) return;
+        if (genTypes.has(def.type)) return;
+        try {
+          EffectRegistry.register(def);
+          if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
+            compileEffectShader(def.shaderName);
+          }
+          injectNodeCSS(def.type, def.color);
+        } catch (e) {
+          console.warn('Load marketplace effect failed:', def.type, e);
+        }
+      });
+    }
+  }
+
+  // Load from local shared_effects
+  const shared = getSharedEffects();
   shared.forEach(def => {
     if (registered.has(def.type)) return;
     if (genTypes.has(def.type)) return;
@@ -162,7 +200,14 @@ function deleteGeneratedEffect(type) {
   // Remove from registry and generated list
   EffectRegistry.unregister(type);
   const idx = generatedEffectDefs.findIndex(d => d.type === type);
-  if (idx >= 0) generatedEffectDefs.splice(idx, 1);
+  if (idx >= 0) {
+    const def = generatedEffectDefs[idx];
+    // Delete from server if synced
+    if (def._serverId && typeof API !== 'undefined') {
+      API.deleteEffect(def._serverId);
+    }
+    generatedEffectDefs.splice(idx, 1);
+  }
 
   // Also remove from shared effects if present
   const shared = getSharedEffects();
@@ -774,6 +819,116 @@ document.getElementById('chat-input').addEventListener('input', handleMentionInp
 document.getElementById('chat-input').addEventListener('keydown', e => {
   handleMentionKeydown(e);
 });
+
+// ── Marketplace ────────────────────────────────────
+
+let _marketplacePage = 1;
+let _marketplaceSearch = '';
+
+function showMarketplace() {
+  document.getElementById('marketplace-panel').classList.add('show');
+  document.getElementById('chat-messages').style.display = 'none';
+  loadMarketplace();
+}
+
+function hideMarketplace() {
+  document.getElementById('marketplace-panel').classList.remove('show');
+  document.getElementById('chat-messages').style.display = '';
+}
+
+async function loadMarketplace(search, page) {
+  if (search !== undefined) _marketplaceSearch = search;
+  if (page !== undefined) _marketplacePage = page;
+  const el = document.getElementById('marketplace-list');
+  el.innerHTML = '<div class="marketplace-loading">加载中...</div>';
+
+  if (typeof API === 'undefined') {
+    el.innerHTML = '<div class="marketplace-empty">服务器不可用，请先启动后端服务</div>';
+    return;
+  }
+
+  const result = await API.getMarketplace(_marketplaceSearch, 'newest', _marketplacePage, 15);
+  if (result._offline) {
+    el.innerHTML = '<div class="marketplace-empty">服务器不可用，请先启动后端服务</div>';
+    return;
+  }
+  if (!result.ok) {
+    el.innerHTML = '<div class="marketplace-empty">加载失败: ' + (result.msg || '未知错误') + '</div>';
+    return;
+  }
+  if (result.effects.length === 0) {
+    el.innerHTML = '<div class="marketplace-empty">暂无可用的特效</div>';
+    return;
+  }
+
+  const registered = new Set(EffectRegistry.all().map(e => e.type));
+  const genTypes = new Set(generatedEffectDefs.map(d => d.type));
+
+  el.innerHTML = result.effects.map(e => {
+    const alreadyHave = genTypes.has(e.type);
+    return `<div class="marketplace-item">
+      <span class="marketplace-icon">${e.icon || '🤖'}</span>
+      <div class="marketplace-info">
+        <div class="marketplace-name">${e.type}</div>
+        <div class="marketplace-meta">${e.category} · ${(e.params || []).length} 个参数</div>
+      </div>
+      <button class="marketplace-dl" ${alreadyHave ? 'disabled' : ''}
+        onclick="downloadMarketplaceEffect(${e.id})">${alreadyHave ? '已拥有' : '下载'}</button>
+    </div>`;
+  }).join('');
+
+  // Pagination
+  const totalPages = Math.ceil(result.total / result.limit);
+  if (totalPages > 1) {
+    let pagesHtml = '<div class="marketplace-pages">';
+    for (let p = 1; p <= totalPages; p++) {
+      pagesHtml += `<button class="${p === _marketplacePage ? 'active' : ''}" onclick="loadMarketplace(undefined, ${p})">${p}</button>`;
+    }
+    pagesHtml += '</div>';
+    el.innerHTML += pagesHtml;
+  }
+}
+
+async function downloadMarketplaceEffect(id) {
+  if (typeof API === 'undefined') {
+    addChatMsg('ai', '服务器不可用');
+    return;
+  }
+  const result = await API.downloadEffect(id);
+  if (result._offline) {
+    addChatMsg('ai', '服务器不可用');
+    return;
+  }
+  if (result.ok && result.effect) {
+    const def = result.effect;
+    // Check if already in generatedEffectDefs
+    if (generatedEffectDefs.some(d => d.type === def.type)) {
+      addChatMsg('ai', t('msgEffectAlreadyHave', { type: def.type }));
+      return;
+    }
+    // Register locally
+    try {
+      EffectRegistry.register(def);
+      if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
+        compileEffectShader(def.shaderName);
+      }
+      def._serverId = def.id;
+      generatedEffectDefs.push(def);
+      injectNodeCSS(def.type, def.color);
+      saveGeneratedEffects();
+      addNode(def.type);
+      autoConnectChain();
+      buildSidebar();
+      renderAll();
+      addChatMsg('ai', t('msgEffectDownloaded', { type: def.type }));
+      loadMarketplace(); // refresh list
+    } catch (e) {
+      addChatMsg('ai', t('msgEffectDownloadFailed') + ': ' + e.message);
+    }
+  } else {
+    addChatMsg('ai', t('msgEffectDownloadFailed') + ': ' + (result.msg || ''));
+  }
+}
 
 // Restore AI-generated effects if user is logged in
 if (getCurrentUser()) {

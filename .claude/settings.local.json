@@ -21,7 +21,25 @@
       "Bash(node --check js/video.js)",
       "Bash(node --check js/app.js)",
       "Bash(node --check js/i18n.js)",
-      "Bash(node --check js/editor.js)"
+      "Bash(node --check js/editor.js)",
+      "Bash(pip install *)",
+      "Bash(python -c \"from database import init_db; init_db\\(\\); print\\('DB OK'\\)\")",
+      "Bash(python -c \"from server import app; print\\('App OK'\\)\")",
+      "Bash(python server.py --dev --port 8000)",
+      "Bash(curl -s http://localhost:8000/api/health)",
+      "Bash(curl *)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('token','NO TOKEN'\\)[:30]\\)\")",
+      "Bash(python -c \"import sys,json; print\\(json.load\\(sys.stdin\\)['token']\\)\")",
+      "Read(//tmp/**)",
+      "Bash(python -c ' *)",
+      "Bash(python -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\('ok:', d.get\\('ok'\\), '|', d.get\\('msg',''\\)\\)\")",
+      "Bash(node --check js/api.js)",
+      "Bash(node --check js/user.js)",
+      "Bash(node --check js/chat.js)",
+      "Bash(netstat -ano)",
+      "Bash(taskkill /F /PID 27684)",
+      "Bash(taskkill *)",
+      "Bash(python server.py --port 8000)"
     ]
   }
 }

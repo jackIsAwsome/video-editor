@@ -59,6 +59,9 @@ function buildSidebar() {
 
 // ── Init ─────────────────────────────────────────────
 function init() {
+  // Check server availability (fire-and-forget)
+  if (typeof API !== 'undefined') API.checkServer();
+
   // Apply i18n translations
   I18N.applyDOM();
   // Build sidebar from registered effects

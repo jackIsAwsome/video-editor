@@ -15,6 +15,28 @@ async function registerUser(name, pwd) {
   if (!name || !pwd) return { ok: false, msg: t('msgEmptyCreds') };
   if (name.length < 2) return { ok: false, msg: t('msgUserTooShort') };
   if (pwd.length < 4) return { ok: false, msg: t('msgPwdTooShort') };
+
+  // Try server registration first
+  if (typeof API !== 'undefined') {
+    const serverResult = await API.register(name, pwd);
+    if (serverResult.ok) {
+      currentUser = name;
+      localStorage.setItem('current_user', name);
+      const hash = await hashPassword(pwd);
+      localStorage.setItem('user_' + name + '_pwd', hash);
+      localStorage.setItem('user_' + name + '_effects', '[]');
+      updateUserUI();
+      await syncEffectsAfterLogin();
+      if (typeof loadSharedEffects === 'function') loadSharedEffects();
+      if (typeof buildSidebar === 'function') buildSidebar();
+      return { ok: true, msg: t('msgRegisterCloud') };
+    }
+    if (!serverResult._offline) {
+      return { ok: false, msg: serverResult.msg || t('msgRegisterFailed') };
+    }
+  }
+
+  // Fall back to localStorage registration
   if (localStorage.getItem('user_' + name + '_pwd')) {
     return { ok: false, msg: t('msgUserExists') };
   }
@@ -26,6 +48,33 @@ async function registerUser(name, pwd) {
 
 async function loginUser(name, pwd) {
   if (!name || !pwd) return { ok: false, msg: t('msgEmptyFields') };
+
+  // Try server login first
+  if (typeof API !== 'undefined') {
+    const serverResult = await API.login(name, pwd);
+    if (serverResult.ok) {
+      currentUser = name;
+      localStorage.setItem('current_user', name);
+      if (!localStorage.getItem('user_' + name + '_pwd')) {
+        const hash = await hashPassword(pwd);
+        localStorage.setItem('user_' + name + '_pwd', hash);
+      }
+      if (!localStorage.getItem('user_' + name + '_effects')) {
+        localStorage.setItem('user_' + name + '_effects', '[]');
+      }
+      updateUserUI();
+      restoreUserEffects();
+      await syncEffectsAfterLogin();
+      if (typeof loadSharedEffects === 'function') loadSharedEffects();
+      if (typeof buildSidebar === 'function') buildSidebar();
+      return { ok: true, msg: t('msgLoginCloud') };
+    }
+    if (!serverResult._offline) {
+      return { ok: false, msg: serverResult.msg || t('msgWrongPassword') };
+    }
+  }
+
+  // Fall back to localStorage login
   const stored = localStorage.getItem('user_' + name + '_pwd');
   if (!stored) return { ok: false, msg: t('msgUserNotFound') };
   const hash = await hashPassword(pwd);
@@ -33,7 +82,6 @@ async function loginUser(name, pwd) {
   currentUser = name;
   localStorage.setItem('current_user', name);
   updateUserUI();
-  // Restore user's generated effects
   restoreUserEffects();
   if (typeof loadSharedEffects === 'function') loadSharedEffects();
   if (typeof buildSidebar === 'function') buildSidebar();
@@ -43,12 +91,45 @@ async function loginUser(name, pwd) {
 function logoutUser() {
   currentUser = '';
   localStorage.removeItem('current_user');
+  // Clear server token
+  if (typeof API !== 'undefined') API.logout();
   // Clear generated effects in memory (but keep in localStorage)
   generatedEffectDefs.length = 0;
   saveGeneratedEffects();
   updateUserUI();
   if (typeof loadSharedEffects === 'function') loadSharedEffects();
   buildSidebar();
+}
+
+// ── Sync effects with server ──────────────────────
+
+async function syncEffectsAfterLogin() {
+  if (typeof API === 'undefined') return;
+  // Upload local-only effects to server
+  const localEffects = getUserEffects();
+  for (const def of localEffects) {
+    if (!def.type || !def.shader) continue;
+    if (def._serverId) continue; // already synced
+    const result = await API.uploadEffect(def);
+    if (result.ok && result.effect) {
+      def._serverId = result.effect.id;
+    }
+  }
+  if (localEffects.some(d => !d._serverId)) {
+    saveUserEffects(localEffects);
+  }
+  // Download server-only effects to local
+  const serverResult = await API.getMyEffects();
+  if (serverResult.ok && serverResult.effects) {
+    const localTypes = new Set(localEffects.map(d => d.type));
+    let added = false;
+    for (const srvEff of serverResult.effects) {
+      if (localTypes.has(srvEff.type)) continue;
+      localEffects.push(srvEff);
+      added = true;
+    }
+    if (added) saveUserEffects(localEffects);
+  }
 }
 
 // ── Per-user generated effects ────────────────────
