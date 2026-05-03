@@ -239,14 +239,14 @@ function showCtxMenu(x, y, nodeId) {
   const node = nodeId ? nodes.find(n => n.id === nodeId) : null;
   let html = '';
   if (node) {
-    html += `<div class="item" onclick="duplicateNode(${node.id});hideCtxMenu()">📋 复制节点</div>`;
-    html += `<div class="item" onclick="disconnectNode(${node.id});hideCtxMenu()">🔌 断开所有连接</div>`;
+    html += `<div class="item" onclick="duplicateNode(${node.id});hideCtxMenu()">${t('copyNode')}</div>`;
+    html += `<div class="item" onclick="disconnectNode(${node.id});hideCtxMenu()">${t('disconnectAll')}</div>`;
     html += `<div class="divider"></div>`;
-    html += `<div class="item" onclick="deleteNode(${node.id});hideCtxMenu()">🗑️ 删除节点</div>`;
+    html += `<div class="item" onclick="deleteNode(${node.id});hideCtxMenu()">${t('deleteNode')}</div>`;
   } else {
     EffectRegistry.all().forEach(e => {
       if (e.category === 'basic') return;
-      html += `<div class="item" onclick="addNode('${e.type}');hideCtxMenu()">${e.icon} 添加${e.type}</div>`;
+      html += `<div class="item" onclick="addNode('${e.type}');hideCtxMenu()">${e.icon} ${t('addPrefix')}${e.type}</div>`;
     });
   }
   menu.innerHTML = html;
@@ -275,7 +275,7 @@ function filterNodeSearch(query) {
   const q = query.toLowerCase();
   const filtered = q ? all.filter(e => e.type.toLowerCase().includes(q)) : all;
   if (filtered.length === 0) {
-    results.innerHTML = '<div class="sr-empty">无匹配节点</div>';
+    results.innerHTML = '<div class="sr-empty">'+t('noMatch')+'</div>';
     return;
   }
   results.innerHTML = filtered.map(e =>

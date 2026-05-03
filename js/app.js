@@ -24,10 +24,11 @@ function toggleCategory(header) {
 function buildSidebar() {
   const sidebar = document.getElementById('fx-sidebar');
   const groups = EffectRegistry.sidebarGroups();
+  const catLabelMap = { '📋 基本节点': t('catBasic'), '🎨 CSS 滤镜': t('catFilter'), '🖼️ Canvas 特效': t('catCanvas') };
   let html = groups.map(g => `
-    <div class="cat-header" onclick="toggleCategory(this)"><span>${g.label}</span><span class="arrow">▼</span></div>
+    <div class="cat-header" onclick="toggleCategory(this)"><span>${catLabelMap[g.label] || g.label}</span><span class="arrow">▼</span></div>
     <div class="cat-body">
-      ${g.items.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type === 'VideoSource' ? '视频源' : e.type === 'Output' ? '输出' : e.type}</button>`).join('')}
+      ${g.items.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type === 'VideoSource' ? 'Video Source' : e.type === 'Output' ? 'Output' : e.type}</button>`).join('')}
     </div>
   `).join('');
 
@@ -35,7 +36,7 @@ function buildSidebar() {
   if (typeof getGeneratedEffectDefs === 'function') {
     const genDefs = getGeneratedEffectDefs();
     if (genDefs.length > 0) {
-      html += `<div class="cat-header" onclick="toggleCategory(this)"><span>🤖 AI 生成</span><span class="arrow">▼</span></div>
+      html += `<div class="cat-header" onclick="toggleCategory(this)"><span>${t('catAIGen')}</span><span class="arrow">▼</span></div>
       <div class="cat-body">
         ${genDefs.map(e => `<button onclick="addNode('${e.type}')"><span class="icon">${e.icon}</span>${e.type}<span class="gen-share" onclick="event.stopPropagation();shareEffect('${e.type}')" title="共享给其他用户">📤</span><span class="gen-del" onclick="event.stopPropagation();deleteGeneratedEffect('${e.type}')" title="删除此特效">×</span></button>`).join('')}
       </div>`;
@@ -46,7 +47,7 @@ function buildSidebar() {
   if (typeof getSharedEffects === 'function') {
     const shared = getSharedEffects();
     if (shared.length > 0) {
-      html += `<div class="cat-header" onclick="toggleCategory(this)"><span>🤝 用户共享</span><span class="arrow">▼</span></div>
+      html += `<div class="cat-header" onclick="toggleCategory(this)"><span>${t('catShared')}</span><span class="arrow">▼</span></div>
       <div class="cat-body">
         ${shared.map(s => `<button onclick="addNode('${s.type}')"><span class="icon">${s.icon}</span><span class="shared-info"><span class="shared-type">${s.type}</span><span class="shared-by">👤 ${s.sharedBy || '?'}</span></span>${typeof currentUser !== 'undefined' && currentUser === s.sharedBy ? `<span class="gen-del" onclick="event.stopPropagation();unshareEffect('${s.type}')" title="取消共享">×</span>` : ''}</button>`).join('')}
       </div>`;
@@ -58,6 +59,8 @@ function buildSidebar() {
 
 // ── Init ─────────────────────────────────────────────
 function init() {
+  // Apply i18n translations
+  I18N.applyDOM();
   // Build sidebar from registered effects
   buildSidebar();
 
@@ -79,7 +82,7 @@ function init() {
     fxCanvas.height = 240;
     animFrameId = requestAnimationFrame(renderLoop);
   } else {
-    addChatMsg('ai', 'WebGL2 不可用，请使用支持 WebGL2 的浏览器。');
+    addChatMsg('ai', t('noWebGL'));
   }
 
   // Video original resolution

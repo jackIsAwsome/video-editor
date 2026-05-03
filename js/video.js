@@ -19,7 +19,7 @@ function setupDragDrop() {
       e.preventDefault(); e.stopPropagation();
       box.style.boxShadow = '';
       const file = e.dataTransfer.files[0];
-      if (!file || !file.type.startsWith('video/')) { addChatMsg('ai', '请拖入视频文件。'); return; }
+      if (!file || !file.type.startsWith('video/')) { addChatMsg('ai', t('pleaseDropVideo')); return; }
       const url = URL.createObjectURL(file);
       origVideo.src = url;
       origVideo.load();

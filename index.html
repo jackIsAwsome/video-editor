@@ -12,15 +12,16 @@
   <div id="topbar">
     <h1>🎬 Video Effects Editor</h1>
     <span class="sep"></span>
-    <button onclick="document.getElementById('file-input').click()" style="background:#1565c0;border-color:#1565c0;">📁 选择本地视频</button>
-    <button onclick="exportProject()">💾 导出工程</button>
-    <button onclick="document.getElementById('project-file-input').click()">📥 导入工程</button>
+    <button onclick="document.getElementById('file-input').click()" style="background:#1565c0;border-color:#1565c0;" data-i18n="selectVideo">📁 选择本地视频</button>
+    <button onclick="exportProject()" data-i18n="exportProject">💾 导出工程</button>
+    <button onclick="document.getElementById('project-file-input').click()" data-i18n="importProject">📥 导入工程</button>
     <span class="sep"></span>
-    <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;">🎥 导出视频</button>
+    <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;" data-i18n="exportVideo">🎥 导出视频</button>
+    <button id="lang-switch" onclick="toggleLang()" style="background:#333;border-color:#555;font-size:12px;">🌐 EN</button>
     <span class="sep"></span>
     <span id="user-info" style="display:none;align-items:center;gap:8px;font-size:12px;">
       👤 <span id="user-name" style="font-weight:600;"></span>
-      <button onclick="logoutUser()" style="padding:3px 8px;font-size:11px;">登出</button>
+      <button onclick="logoutUser()" data-i18n="logout" style="padding:3px 8px;font-size:11px;">登出</button>
     </span>
     <input type="file" id="file-input" accept="video/*" style="display:none" onchange="loadLocalVideo(event)">
     <input type="file" id="project-file-input" accept=".json" style="display:none" onchange="importProject(event)">
@@ -41,15 +42,15 @@
 
       <div id="video-panel">
         <div class="video-box" id="orig-box" ondblclick="toggleEnlarge('orig')">
-          <span class="label">原始视频</span>
+          <span class="label" data-i18n="origVideo">原始视频</span>
           <video id="orig-video" src="" loop controls></video>
-          <span class="hint">双击放大 · 拖入视频文件</span>
+          <span class="hint" data-i18n="hintDblclick">双击放大 · 拖入视频文件</span>
           <span class="res-info" id="orig-res"></span>
         </div>
         <div class="video-box" id="fx-box" ondblclick="toggleEnlarge('fx')">
-          <span class="label">特效预览（实时）</span>
+          <span class="label" data-i18n="fxPreview">特效预览（实时）</span>
           <canvas id="fx-canvas"></canvas>
-          <span class="hint">双击放大 · 拖入视频文件</span>
+          <span class="hint" data-i18n="hintDblclick">双击放大 · 拖入视频文件</span>
           <span class="res-info" id="fx-res"></span>
         </div>
       </div>
@@ -57,35 +58,35 @@
 
     <!-- Chat sidebar -->
     <div id="chat-sidebar">
-      <div id="chat-header"><span class="dot"></span> AI 助手<button id="btn-settings" onclick="toggleSettings()" title="设置API Key">⚙</button></div>
+      <div id="chat-header"><span class="dot"></span> <span data-i18n="aiAssistant">AI 助手</span><button id="btn-settings" onclick="toggleSettings()" data-i18n-title="settingsTooltip" title="设置API Key">⚙</button></div>
       <div id="settings-panel">
-        <div class="settings-title">DeepSeek API 设置</div>
+        <div class="settings-title" data-i18n="settingsTitle">DeepSeek API 设置</div>
         <label for="api-key-input">API Key</label>
         <input type="password" id="api-key-input" placeholder="sk-...">
         <div class="settings-btns">
-          <button onclick="saveSettings()">保存</button>
-          <button onclick="toggleSettings()">取消</button>
+          <button onclick="saveSettings()" data-i18n="settingsSave">保存</button>
+          <button onclick="toggleSettings()" data-i18n="settingsCancel">取消</button>
         </div>
       </div>
       <div id="login-panel">
-        <div class="login-title">欢迎使用视频特效编辑器</div>
-        <div class="login-sub">登录或注册以使用 AI 生成特效</div>
-        <input type="text" id="login-name" placeholder="用户名" onkeydown="if(event.key==='Enter')handleLogin()">
-        <input type="password" id="login-pwd" placeholder="密码" onkeydown="if(event.key==='Enter')handleLogin()">
+        <div class="login-title" data-i18n="loginTitle">欢迎使用视频特效编辑器</div>
+        <div class="login-sub" data-i18n="loginSub">登录或注册以使用 AI 生成特效</div>
+        <input type="text" id="login-name" data-i18n-placeholder="loginUsername" placeholder="用户名" onkeydown="if(event.key==='Enter')handleLogin()">
+        <input type="password" id="login-pwd" data-i18n-placeholder="loginPassword" placeholder="密码" onkeydown="if(event.key==='Enter')handleLogin()">
         <div id="login-msg"></div>
         <div class="login-btns">
-          <button onclick="handleLogin()">登录</button>
-          <button onclick="handleRegister()">注册</button>
+          <button onclick="handleLogin()" data-i18n="loginBtn">登录</button>
+          <button onclick="handleRegister()" data-i18n="registerBtn">注册</button>
         </div>
       </div>
       <div id="chat-messages">
         <div class="chat-msg ai">
-          你好！我是视频特效助手。你可以问我关于特效组合的建议，或者让我帮你调整参数。<br>
-          <span class="time">刚刚</span>
+          <span data-i18n="welcomeMsg">你好！我是视频特效助手。你可以问我关于特效组合的建议，或者让我帮你调整参数。</span><br>
+          <span class="time" data-i18n="justNow">刚刚</span>
         </div>
       </div>
       <div id="chat-input-wrap">
-        <input type="text" id="chat-input" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChat()">
+        <input type="text" id="chat-input" data-i18n-placeholder="chatPlaceholder" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChat()">
         <button onclick="sendChat()">➤</button>
       </div>
     </div>
@@ -96,15 +97,15 @@
 <!-- Popups -->
 <div id="popup-orig" class="video-popup">
   <div class="popup-titlebar" onmousedown="startDragPopup(event, 'orig')">
-    <span class="title">原始视频</span>
-    <span class="btns"><button onclick="toggleEnlarge('orig')" class="close-btn" title="关闭">✕</button></span>
+    <span class="title" data-i18n="origVideo">原始视频</span>
+    <span class="btns"><button onclick="toggleEnlarge('orig')" class="close-btn" data-i18n-title="closeBtn" title="关闭">✕</button></span>
   </div>
   <div class="popup-body" ondblclick="toggleEnlarge('orig')"></div>
 </div>
 <div id="popup-fx" class="video-popup">
   <div class="popup-titlebar" onmousedown="startDragPopup(event, 'fx')">
-    <span class="title">特效预览</span>
-    <span class="btns"><button onclick="toggleEnlarge('fx')" class="close-btn" title="关闭">✕</button></span>
+    <span class="title" data-i18n="fxPreviewTitle">特效预览</span>
+    <span class="btns"><button onclick="toggleEnlarge('fx')" class="close-btn" data-i18n-title="closeBtn" title="关闭">✕</button></span>
   </div>
   <div class="popup-body" ondblclick="toggleEnlarge('fx')"></div>
 </div>
@@ -114,7 +115,7 @@
 
 <!-- Node search popup -->
 <div id="node-search-popup">
-  <input type="text" id="node-search-input" placeholder="搜索节点..." autocomplete="off">
+  <input type="text" id="node-search-input" data-i18n-placeholder="searchNodes" placeholder="搜索节点..." autocomplete="off">
   <div id="node-search-results"></div>
 </div>
 
@@ -144,6 +145,7 @@
 <script src="effects/rotate.js"></script>
 <script src="effects/text3d.js"></script>
 <script src="effects/box3d.js"></script>
+<script src="js/i18n.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/editor.js"></script>
 <script src="js/user.js"></script>
