@@ -306,95 +306,117 @@ function setupTimeline() {
   origVideo.addEventListener('loadeddata', updateTimeline);
   origVideo.addEventListener('seeked', updateTimeline);
   updateTimeline();
-  window.addEventListener('resize', () => { drawRuler(); });
+  window.addEventListener('resize', () => { drawRuler(); drawWaveform(); });
 }
 
 // ── Audio waveform ──────────────────────────────────
 let audioCtx = null;
 let audioSource = null;
-let audioAnalyser = null;
-let waveformAnimId = null;
+let waveformPeaks = null;
 
 function setupAudioTrack() {
   origVideo.addEventListener('loadedmetadata', initAudioContext);
 }
 
 function initAudioContext() {
-  if (audioCtx) return;
+  if (audioCtx) {
+    computeWaveform();
+    return;
+  }
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     audioSource = audioCtx.createMediaElementSource(origVideo);
-    audioAnalyser = audioCtx.createAnalyser();
-    audioAnalyser.fftSize = 2048;
-    audioAnalyser.smoothingTimeConstant = 0.3;
-    audioSource.connect(audioAnalyser);
-    audioAnalyser.connect(audioCtx.destination);
-    drawWaveform();
+    audioSource.connect(audioCtx.destination);
+    computeWaveform();
   } catch (e) {}
 }
 
-function drawWaveform() {
-  if (!audioAnalyser || !audioCtx) return;
-  const canvas = document.getElementById('tl-audio-canvas');
-  const ctx = canvas.getContext('2d');
+async function computeWaveform() {
+  waveformPeaks = null;
+  try {
+    const response = await fetch(origVideo.src);
+    const arrayBuffer = await response.arrayBuffer();
+    const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+    const data = audioBuffer.getChannelData(0);
 
-  function draw() {
-    waveformAnimId = requestAnimationFrame(draw);
+    const bucketCount = 600;
+    const samplesPerBucket = Math.floor(data.length / bucketCount);
+    if (samplesPerBucket < 1) return;
 
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-    if (canvas.width !== rect.width || canvas.height !== rect.height) {
-      canvas.width = rect.width;
-      canvas.height = rect.height;
+    waveformPeaks = [];
+    let globalMax = 0;
+    for (let i = 0; i < bucketCount; i++) {
+      let min = 1, max = -1;
+      const start = i * samplesPerBucket;
+      const end = start + samplesPerBucket;
+      for (let j = start; j < end; j++) {
+        if (data[j] < min) min = data[j];
+        if (data[j] > max) max = data[j];
+      }
+      if (-min > globalMax) globalMax = -min;
+      if (max > globalMax) globalMax = max;
+      waveformPeaks.push({ min, max });
     }
-    const w = canvas.width;
-    const h = canvas.height;
-
-    const bufferLength = audioAnalyser.fftSize;
-    const dataArray = new Uint8Array(bufferLength);
-    audioAnalyser.getByteTimeDomainData(dataArray);
-
-    // Background
-    ctx.fillStyle = '#0d1117';
-    ctx.fillRect(0, 0, w, h);
-
-    // Center line
-    ctx.strokeStyle = 'rgba(255,255,255,0.06)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(0, h / 2);
-    ctx.lineTo(w, h / 2);
-    ctx.stroke();
-
-    // Waveform (mirrored), amplify low signals
-    const sliceW = w / bufferLength;
-    const gain = 5; // boost quiet audio
-    ctx.fillStyle = 'rgba(233, 68, 96, 0.55)';
-    ctx.beginPath();
-    ctx.moveTo(0, h / 2);
-
-    for (let i = 0; i < bufferLength; i++) {
-      let v = (dataArray[i] - 128) / 128;
-      v = Math.max(-1, Math.min(1, v * gain));
-      const y = (h / 2) - v * (h / 2 - 1);
-      ctx.lineTo(i * sliceW, y);
+    // Normalize so the loudest peak fills the track
+    if (globalMax > 0.001) {
+      const scale = 1 / globalMax;
+      for (const p of waveformPeaks) {
+        p.min *= scale;
+        p.max *= scale;
+      }
     }
-    for (let i = bufferLength - 1; i >= 0; i--) {
-      let v = (dataArray[i] - 128) / 128;
-      v = Math.max(-1, Math.min(1, v * gain));
-      const y = (h / 2) + v * (h / 2 - 1);
-      ctx.lineTo(i * sliceW, y);
-    }
-    ctx.closePath();
-    ctx.fill();
-
-    // Outline
-    ctx.strokeStyle = 'rgba(233, 68, 96, 0.7)';
-    ctx.lineWidth = 0.5;
-    ctx.stroke();
+  } catch (e) {
+    waveformPeaks = null;
   }
+  drawWaveform();
+}
 
-  draw();
+function drawWaveform() {
+  const canvas = document.getElementById('tl-audio-canvas');
+  const rect = canvas.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  if (canvas.width !== rect.width || canvas.height !== rect.height) {
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+  }
+  const ctx = canvas.getContext('2d');
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Background
+  ctx.fillStyle = '#0d1117';
+  ctx.fillRect(0, 0, w, h);
+
+  if (!waveformPeaks) return;
+
+  // Center line
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, h / 2);
+  ctx.lineTo(w, h / 2);
+  ctx.stroke();
+
+  // Waveform (mirrored peaks)
+  const sliceW = w / waveformPeaks.length;
+  const halfH = h / 2;
+  ctx.fillStyle = 'rgba(233, 68, 96, 0.5)';
+  ctx.strokeStyle = 'rgba(233, 68, 96, 0.7)';
+  ctx.lineWidth = 0.5;
+
+  ctx.beginPath();
+  ctx.moveTo(0, halfH);
+  for (let i = 0; i < waveformPeaks.length; i++) {
+    const y = halfH - waveformPeaks[i].max * halfH;
+    ctx.lineTo(i * sliceW, y);
+  }
+  for (let i = waveformPeaks.length - 1; i >= 0; i--) {
+    const y = halfH - waveformPeaks[i].min * halfH;
+    ctx.lineTo(i * sliceW, y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
 }
 
 // ── Video export ─────────────────────────────────────
