@@ -172,6 +172,28 @@ function restoreCachedProject() {
     const state = JSON.parse(raw);
     if (!state.nodes || !state.connections) return false;
 
+    // Restore generated effects FIRST (so types are registered before nodes reference them)
+    if (state.generatedEffects && state.generatedEffects.length > 0 && typeof generatedEffectDefs !== 'undefined') {
+      state.generatedEffects.forEach(def => {
+        if (!def.type || !def.shader) return;
+        if (EffectRegistry.nodeDefs()[def.type]) return;
+        if (generatedEffectDefs.some(d => d.type === def.type)) return;
+        try {
+          EffectRegistry.register(def);
+          if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
+            compileEffectShader(def.shaderName);
+          }
+          generatedEffectDefs.push(def);
+          if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
+        } catch (e) {
+          console.warn('Restore effect failed:', def.type, e);
+        }
+      });
+      if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
+      if (typeof buildSidebar === 'function') buildSidebar();
+    }
+
+    // Restore nodes (now that generated effects are registered)
     nodes.length = 0;
     connections.length = 0;
     nextId = state.nextId || 1;
@@ -188,19 +210,6 @@ function restoreCachedProject() {
     if (state.videoSrc && !origVideo.src) {
       origVideo.src = state.videoSrc;
       origVideo.load();
-    }
-
-    if (state.generatedEffects && state.generatedEffects.length > 0 && typeof generatedEffectDefs !== 'undefined') {
-      state.generatedEffects.forEach(def => {
-        if (!def.type || !def.shader) return;
-        if (generatedEffectDefs.some(d => d.type === def.type)) return;
-        EffectRegistry.register(def);
-        if (typeof compileEffectShader === 'function') compileEffectShader(def.shaderName);
-        generatedEffectDefs.push(def);
-        if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
-      });
-      if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
-      if (typeof buildSidebar === 'function') buildSidebar();
     }
 
     if (typeof viewOffset !== 'undefined' && state.viewOffset) {
@@ -347,7 +356,9 @@ async function saveToCloud() {
     connections: connections.map(c => ({ from: c.from, to: c.to })),
     nextId: nextId,
     videoSrc: origVideo.src || '',
-    generatedEffects: genEffects
+    generatedEffects: genEffects,
+    viewOffset: typeof viewOffset !== 'undefined' ? { x: viewOffset.x, y: viewOffset.y } : { x: 0, y: 0 },
+    scale: typeof scale !== 'undefined' ? scale : 1
   };
   const result = await API.saveProject(name, state);
   if (result._offline) {
@@ -411,7 +422,29 @@ async function loadFromCloud() {
     return;
   }
 
-  // Restore project
+  // Restore generated effects FIRST (so their types are in EffectRegistry before nodes reference them)
+  if (project.generatedEffects && project.generatedEffects.length > 0) {
+    project.generatedEffects.forEach(def => {
+      if (!def.type || !def.shader) return;
+      // Skip if already registered (from built-in or previously loaded)
+      if (EffectRegistry.nodeDefs()[def.type]) return;
+      if (generatedEffectDefs.some(d => d.type === def.type)) return;
+      try {
+        EffectRegistry.register(def);
+        if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
+          compileEffectShader(def.shaderName);
+        }
+        generatedEffectDefs.push(def);
+        if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
+      } catch (e) {
+        console.warn('Cloud load effect failed:', def.type, e);
+      }
+    });
+    if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
+    if (typeof buildSidebar === 'function') buildSidebar();
+  }
+
+  // Restore nodes (now that generated effects are registered)
   nodes.length = 0;
   connections.length = 0;
   nextId = project.nextId || 1;
@@ -425,17 +458,13 @@ async function loadFromCloud() {
     connections.push({ from: c.from, to: c.to });
   });
 
-  if (project.generatedEffects && project.generatedEffects.length > 0) {
-    project.generatedEffects.forEach(def => {
-      if (!def.type || !def.shader) return;
-      if (generatedEffectDefs.some(d => d.type === def.type)) return;
-      EffectRegistry.register(def);
-      if (typeof compileEffectShader === 'function') compileEffectShader(def.shaderName);
-      generatedEffectDefs.push(def);
-      if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
-    });
-    if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
-    if (typeof buildSidebar === 'function') buildSidebar();
+  // Restore viewport state
+  if (typeof viewOffset !== 'undefined' && project.viewOffset) {
+    viewOffset.x = project.viewOffset.x || 0;
+    viewOffset.y = project.viewOffset.y || 0;
+  }
+  if (typeof scale !== 'undefined' && project.scale != null) {
+    scale = project.scale;
   }
 
   if (project.videoSrc && !origVideo.src) {
