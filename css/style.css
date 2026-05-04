@@ -15,6 +15,11 @@
   --chat-ai: #1a1a2e;
 }
 html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: var(--text2); }
+::-webkit-scrollbar-corner { background: transparent; }
 
 /* Layout */
 #app { display: flex; flex-direction: column; height: 100%; }
@@ -29,13 +34,18 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 
 /* Left sidebar */
 #fx-sidebar { width: 185px; background: var(--panel-bg); border-right: 1px solid var(--border); overflow-y: auto; overflow-x: hidden; flex-shrink: 0; display: flex; flex-direction: column; }
-#fx-sidebar .cat-header { padding: 9px 12px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text2); cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.05); user-select: none; }
+#fx-sidebar::-webkit-scrollbar { width: 5px; }
+#fx-sidebar::-webkit-scrollbar-track { background: transparent; }
+#fx-sidebar::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#fx-sidebar::-webkit-scrollbar-thumb:hover { background: var(--text2); }
+#fx-sidebar { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+#fx-sidebar .cat-header { padding: 7px 10px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: var(--text2); cursor: pointer; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.05); user-select: none; }
 #fx-sidebar .cat-header:hover { color: var(--text); background: rgba(255,255,255,0.03); }
 #fx-sidebar .cat-header .arrow { font-size: 9px; transition: transform .2s; }
 #fx-sidebar .cat-header.collapsed .arrow { transform: rotate(-90deg); }
-#fx-sidebar .cat-body { padding: 6px 8px; display: flex; flex-direction: column; gap: 3px; }
+#fx-sidebar .cat-body { padding: 4px 6px; display: flex; flex-direction: column; gap: 2px; }
 #fx-sidebar .cat-body.hidden { display: none; }
-#fx-sidebar .cat-body button { padding: 7px 10px; border: none; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; font-size: 12px; text-align: left; transition: all .12s; display: flex; align-items: center; gap: 6px; }
+#fx-sidebar .cat-body button { padding: 5px 8px; border: none; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer; font-size: 12px; text-align: left; transition: all .12s; display: flex; align-items: center; gap: 5px; }
 #fx-sidebar .cat-body button:hover { background: var(--surface); }
 #fx-sidebar .cat-body button .gen-del { margin-left: auto; font-size: 16px; color: var(--text2); width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border-radius: 4px; transition: all .15s; flex-shrink: 0; }
 #fx-sidebar .cat-body button .gen-del:hover { background: var(--accent); color: #fff; }
