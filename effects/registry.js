@@ -86,9 +86,10 @@ uniform sampler2D u_tex; uniform vec2 u_res; uniform float u_time;`;
       const groups = [
         { key: 'basic', label: '📋 基本节点', items: [] },
         { key: 'filter', label: '🎨 CSS 滤镜', items: [] },
+        { key: 'grading', label: '🎬 LUT 调色', items: [] },
         { key: 'canvas', label: '🖼️ Canvas 特效', items: [] },
       ];
-      const groupMap = { basic: 0, filter: 1, canvas: 2 };
+      const groupMap = { basic: 0, filter: 1, grading: 2, canvas: 3 };
       list.forEach(e => {
         const g = groupMap[e.category] !== undefined ? groupMap[e.category] : 2;
         groups[g].items.push(e);
