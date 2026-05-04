@@ -39,7 +39,8 @@
       "Bash(netstat -ano)",
       "Bash(taskkill /F /PID 27684)",
       "Bash(taskkill *)",
-      "Bash(python server.py --port 8000)"
+      "Bash(python server.py --port 8000)",
+      "Bash(node --check effects/text2d.js)"
     ]
   }
 }
