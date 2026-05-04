@@ -4,6 +4,7 @@
   let renderer = null, renderCanvas = null;
   let fontData = null, fontPromise = null;
   let scene = null, camera = null, mesh = null;
+  let keyLight = null, fillLight = null, rimLight = null;
   let lastKey = '';
   let tex = null, texGL = null;
   let compVAO = null, compProg = null, compGL = null;
@@ -29,15 +30,15 @@
       camera.position.set(0, 0, 5);
       // Lighting
       scene.add(new THREE.AmbientLight(0x444444, 1.2));
-      const key = new THREE.DirectionalLight(0xffffff, 1.5);
-      key.position.set(0.5, 0.8, 1);
-      scene.add(key);
-      const fill = new THREE.DirectionalLight(0x8899cc, 0.6);
-      fill.position.set(-0.5, -0.2, -0.3);
-      scene.add(fill);
-      const rim = new THREE.DirectionalLight(0xffffff, 0.5);
-      rim.position.set(0, -1, 0.1);
-      scene.add(rim);
+      keyLight = new THREE.DirectionalLight(0xffffff, 1.5);
+      keyLight.position.set(0.5, 0.8, 1);
+      scene.add(keyLight);
+      fillLight = new THREE.DirectionalLight(0x8899cc, 0.6);
+      fillLight.position.set(-0.5, -0.2, -0.3);
+      scene.add(fillLight);
+      rimLight = new THREE.DirectionalLight(0xffffff, 0.5);
+      rimLight.position.set(0, -1, 0.1);
+      scene.add(rimLight);
     } catch (e) {
       console.warn('Text3D: Three.js or font load failed', e);
     }
@@ -162,6 +163,10 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
       { name: 'metalness', label: '金属度', min: 0, max: 1, step: 0.01, default: 0.1, unit: '' },
       { name: 'emissive', label: '自发光色', type: 'color', default: '#000000' },
       { name: 'emissiveIntensity', label: '自发光强度', min: 0, max: 3, step: 0.05, default: 0, unit: '' },
+      { name: 'lightX', label: '主光X', min: -5, max: 5, step: 0.1, default: 0.5, unit: '' },
+      { name: 'lightY', label: '主光Y', min: -5, max: 5, step: 0.1, default: 0.8, unit: '' },
+      { name: 'lightZ', label: '主光Z', min: -5, max: 5, step: 0.1, default: 1, unit: '' },
+      { name: 'lightIntensity', label: '主光强度', min: 0, max: 5, step: 0.1, default: 1.5, unit: '' },
     ],
     shaderName: 'text3d',
     shader: `void main(){ fragColor=texture(u_tex,v_texCoord); }`,
@@ -191,6 +196,16 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
         camera.position.set(ox, oy, 5);
         if (mesh) {
           mesh.rotation.set(rotX, rotY, rotZ);
+        }
+
+        // Update light positions
+        const lx = params.lightX != null ? params.lightX : 0.5;
+        const ly = params.lightY != null ? params.lightY : 0.8;
+        const lz = params.lightZ != null ? params.lightZ : 1;
+        const li = params.lightIntensity != null ? params.lightIntensity : 1.5;
+        if (keyLight) {
+          keyLight.position.set(lx, ly, lz);
+          keyLight.intensity = li;
         }
 
         renderer.render(scene, camera);
