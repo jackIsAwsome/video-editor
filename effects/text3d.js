@@ -103,7 +103,11 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
     const depth = params.depth || 0.6;
     const size = params.size || 1.5;
     const hex = params.color || '#ff9900';
-    const key = txt + '|' + depth + '|' + size + '|' + hex;
+    const rough = params.roughness != null ? params.roughness : 0.35;
+    const metal = params.metalness != null ? params.metalness : 0.1;
+    const emHex = params.emissive || '#000000';
+    const emInt = params.emissiveIntensity != null ? params.emissiveIntensity : 0;
+    const key = txt + '|' + depth + '|' + size + '|' + hex + '|' + rough + '|' + metal + '|' + emHex + '|' + emInt;
     if (key === lastKey && mesh) return;
     lastKey = key;
 
@@ -130,8 +134,10 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
 
     const mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(hex),
-      roughness: 0.35,
-      metalness: 0.1,
+      roughness: rough,
+      metalness: metal,
+      emissive: new THREE.Color(emHex),
+      emissiveIntensity: emInt,
     });
 
     mesh = new THREE.Mesh(geom, mat);
@@ -152,6 +158,10 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
       { name: 'offsetX', label: 'X偏移', min: -1, max: 1, step: 0.01, default: 0, unit: '' },
       { name: 'offsetY', label: 'Y偏移', min: -1, max: 1, step: 0.01, default: 0, unit: '' },
       { name: 'color', label: '颜色', type: 'color', default: '#ff9900' },
+      { name: 'roughness', label: '粗糙度', min: 0, max: 1, step: 0.01, default: 0.35, unit: '' },
+      { name: 'metalness', label: '金属度', min: 0, max: 1, step: 0.01, default: 0.1, unit: '' },
+      { name: 'emissive', label: '自发光色', type: 'color', default: '#000000' },
+      { name: 'emissiveIntensity', label: '自发光强度', min: 0, max: 3, step: 0.05, default: 0, unit: '' },
     ],
     shaderName: 'text3d',
     shader: `void main(){ fragColor=texture(u_tex,v_texCoord); }`,
