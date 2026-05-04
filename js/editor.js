@@ -48,6 +48,13 @@ function renderNode(node) {
               oninput="updateParam(${node.id},'${p.name}',this.value,'')">
           `;
         }
+        if (p.type === 'color') {
+          return `
+            <label>${p.label}</label>
+            <input type="color" class="node-color-input" value="${node.params[p.name]}" data-param="${p.name}"
+              oninput="updateParam(${node.id},'${p.name}',this.value,'')">
+          `;
+        }
         return `
           <label>${p.label} <span class="value" id="val-${node.id}-${p.name}">${node.params[p.name]}${p.unit||''}</span></label>
           <input type="range" min="${p.min}" max="${p.max}" step="${p.step}" value="${node.params[p.name]}" data-param="${p.name}"
@@ -196,7 +203,7 @@ function resetNodeParams(nodeId) {
   (def.params || []).forEach(p => {
     node.params[p.name] = p.default;
     const valEl = document.getElementById('val-' + nodeId + '-' + p.name);
-    if (valEl) valEl.textContent = (p.type === 'text' ? '' : p.default) + (p.unit || '');
+    if (valEl) valEl.textContent = (p.type === 'text' || p.type === 'color' ? '' : p.default) + (p.unit || '');
     const inputEl = document.querySelector('#node-' + nodeId + ' input[data-param="' + p.name + '"]');
     if (inputEl) inputEl.value = p.default;
   });
@@ -207,7 +214,7 @@ function updateParam(nodeId, paramName, value, unit) {
   if (!node) return;
   const def = EffectRegistry.nodeDefs()[node.type];
   const pDef = (def.params || []).find(p => p.name === paramName);
-  if (pDef && pDef.type === 'text') {
+  if (pDef && (pDef.type === 'text' || pDef.type === 'color')) {
     node.params[paramName] = value;
   } else {
     node.params[paramName] = parseFloat(value);

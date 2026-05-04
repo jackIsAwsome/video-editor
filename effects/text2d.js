@@ -75,9 +75,7 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
       { name: 'fontSize', label: '字体大小', min: 16, max: 200, step: 1, default: 64, unit: 'px' },
       { name: 'offsetX', label: 'X偏移', min: -1, max: 1, step: 0.01, default: 0, unit: '' },
       { name: 'offsetY', label: 'Y偏移', min: -1, max: 1, step: 0.01, default: 0, unit: '' },
-      { name: 'r', label: '颜色R', min: 0, max: 1, step: 0.01, default: 1, unit: '' },
-      { name: 'g', label: '颜色G', min: 0, max: 1, step: 0.01, default: 1, unit: '' },
-      { name: 'b', label: '颜色B', min: 0, max: 1, step: 0.01, default: 1, unit: '' },
+      { name: 'color', label: '颜色', type: 'color', default: '#ffffff' },
     ],
     shaderName: 'text2d',
     shader: `void main(){ fragColor=texture(u_tex,v_texCoord); }`,
@@ -92,7 +90,10 @@ void main() { fragColor=texture(u_tex,v_texCoord); }`;
 
       const font = params.font || 'Arial';
       const fontSize = params.fontSize || 64;
-      const r = params.r ?? 1, g = params.g ?? 1, b = params.b ?? 1;
+      const hex = params.color || '#ffffff';
+      const r = parseInt(hex.slice(1,3), 16) / 255;
+      const g = parseInt(hex.slice(3,5), 16) / 255;
+      const b = parseInt(hex.slice(5,7), 16) / 255;
       const ox = (params.offsetX || 0) * width / 2;
       const oy = (params.offsetY || 0) * height / 2;
 
