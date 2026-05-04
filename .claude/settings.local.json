@@ -41,7 +41,8 @@
       "Bash(taskkill *)",
       "Bash(python server.py --port 8000)",
       "Bash(node --check effects/text2d.js)",
-      "Bash(node --check effects/text3d.js)"
+      "Bash(node --check effects/text3d.js)",
+      "Bash(node *)"
     ]
   }
 }
