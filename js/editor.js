@@ -12,6 +12,61 @@ let viewOffset = { x: 0, y: 0 };
 let scale = 1;
 let panning = null;
 
+// ── Undo / Redo ─────────────────────────────────────
+let undoStack = [];
+let redoStack = [];
+const MAX_UNDO = 80;
+
+function snapshotState() {
+  return {
+    nodes: nodes.map(n => ({ id: n.id, type: n.type, x: n.x, y: n.y, params: JSON.parse(JSON.stringify(n.params)) })),
+    connections: connections.map(c => ({ from: c.from, to: c.to })),
+    nextId: nextId,
+  };
+}
+
+function restoreState(s) {
+  nodes = s.nodes.map(n => ({ ...n, params: { ...n.params } }));
+  connections = s.connections.map(c => ({ ...c }));
+  nextId = s.nextId;
+  selectedNode = null;
+  renderAll();
+}
+
+function pushUndo() {
+  redoStack = [];
+  undoStack.push(snapshotState());
+  if (undoStack.length > MAX_UNDO) undoStack.shift();
+  updateUndoRedoUI();
+}
+
+function performUndo() {
+  if (undoStack.length === 0) return;
+  redoStack.push(snapshotState());
+  restoreState(undoStack.pop());
+  updateUndoRedoUI();
+}
+
+function performRedo() {
+  if (redoStack.length === 0) return;
+  undoStack.push(snapshotState());
+  restoreState(redoStack.pop());
+  updateUndoRedoUI();
+}
+
+function updateUndoRedoUI() {
+  const btnU = document.getElementById('btn-undo');
+  const btnR = document.getElementById('btn-redo');
+  if (btnU) btnU.disabled = undoStack.length === 0;
+  if (btnR) btnR.disabled = redoStack.length === 0;
+}
+
+// Debounce helpers for continuous interactions (slider drag, node move)
+let _undoSnapped = false;
+function undoSnap() { if (!_undoSnapped) { pushUndo(); _undoSnapped = true; } }
+function undoUnlock() { _undoSnapped = false; }
+document.addEventListener('mouseup', undoUnlock);
+
 function addNode(type) {
   const wrap = document.getElementById('node-editor-wrap');
   const rect = wrap.getBoundingClientRect();
@@ -20,6 +75,7 @@ function addNode(type) {
   const def = EffectRegistry.nodeDefs()[type];
   if (!def) return;
 
+  pushUndo();
   const node = { id: nextId++, type, x, y, params: {} };
   (def.params || []).forEach(p => { node.params[p.name] = p.default; });
   nodes.push(node);
@@ -165,6 +221,7 @@ function startConnect(nodeId, portType) {
 function finishConnect(nodeId, portType) {
   if (!connectingFrom) return;
   if (connectingFrom.nodeId === nodeId) { connectingFrom = null; drawConnections(); return; }
+  pushUndo();
   if (connectingFrom.port === 'out' && portType === 'in') {
     connections = connections.filter(c => c.to !== nodeId);
     connections.push({ from: connectingFrom.nodeId, to: nodeId });
@@ -178,6 +235,7 @@ function finishConnect(nodeId, portType) {
 
 function deleteConnection(fromId, toId) {
   event.stopPropagation();
+  pushUndo();
   connections = connections.filter(c => !(c.from === fromId && c.to === toId));
   drawConnections();
 }
@@ -189,6 +247,7 @@ function selectNode(node) {
 }
 
 function deleteNode(id) {
+  pushUndo();
   nodes = nodes.filter(n => n.id !== id);
   connections = connections.filter(c => c.from !== id && c.to !== id);
   if (selectedNode && selectedNode.id === id) selectedNode = null;
@@ -215,8 +274,10 @@ function updateParam(nodeId, paramName, value, unit) {
   const def = EffectRegistry.nodeDefs()[node.type];
   const pDef = (def.params || []).find(p => p.name === paramName);
   if (pDef && (pDef.type === 'text' || pDef.type === 'color')) {
+    undoSnap();
     node.params[paramName] = value;
   } else {
+    undoSnap();
     node.params[paramName] = parseFloat(value);
   }
   const valEl = document.getElementById('val-' + nodeId + '-' + paramName);
@@ -332,11 +393,13 @@ document.addEventListener('mousedown', e => {
 function duplicateNode(id) {
   const node = nodes.find(n => n.id === id);
   if (!node) return;
+  pushUndo();
   nodes.push({ id: nextId++, type: node.type, x: node.x + 40, y: node.y + 40, params: { ...node.params } });
   renderAll();
 }
 
 function disconnectNode(id) {
+  pushUndo();
   connections = connections.filter(c => c.from !== id && c.to !== id);
   renderAll();
 }
@@ -349,6 +412,7 @@ function applyViewTransform() {
 // Mouse events
 document.addEventListener('mousemove', e => {
   if (dragNode) {
+    undoSnap();
     dragNode.x = e.clientX - dragOffset.x;
     dragNode.y = e.clientY - dragOffset.y;
     const el = document.getElementById('node-' + dragNode.id);
@@ -423,6 +487,19 @@ document.getElementById('node-editor-wrap').addEventListener('wheel', e => {
 
 // Keyboard
 document.addEventListener('keydown', e => {
+  // Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y: undo/redo
+  if (e.ctrlKey && !e.altKey && !e.metaKey) {
+    if (e.key === 'z' || e.key === 'Z') {
+      e.preventDefault();
+      if (e.shiftKey) { performRedo(); } else { performUndo(); }
+      return;
+    }
+    if (e.key === 'y' || e.key === 'Y') {
+      e.preventDefault();
+      performRedo();
+      return;
+    }
+  }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedNode && document.activeElement === document.body) {
     deleteNode(selectedNode.id);
   }

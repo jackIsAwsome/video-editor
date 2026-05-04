@@ -20,6 +20,8 @@
     <button onclick="loadFromCloud()" style="background:#2e7d32;border-color:#2e7d32;" data-i18n="cloudLoad">☁️ 云加载</button>
     <span class="sep"></span>
     <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;" data-i18n="exportVideo">🎥 导出视频</button>
+    <button id="btn-undo" onclick="performUndo()" disabled title="Ctrl+Z" style="background:#333;border-color:#555;" data-i18n="undo">↩ 撤销</button>
+    <button id="btn-redo" onclick="performRedo()" disabled title="Ctrl+Y" style="background:#333;border-color:#555;" data-i18n="redo">↪ 重做</button>
     <button id="lang-switch" onclick="toggleLang()" style="background:#333;border-color:#555;font-size:12px;">🌐 EN</button>
     <span class="sep"></span>
     <span id="user-info" style="display:none;align-items:center;gap:8px;font-size:12px;">

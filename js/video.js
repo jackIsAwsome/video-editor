@@ -89,6 +89,8 @@ function toggleEnlarge(which) {
 
 // ── New project ────────────────────────────────────
 function newProject() {
+  // Push undo state before clearing
+  if (typeof pushUndo === 'function') pushUndo();
   // Clear node data
   nodes.length = 0;
   connections.length = 0;
@@ -194,6 +196,7 @@ function restoreCachedProject() {
     }
 
     // Restore nodes (now that generated effects are registered)
+    if (typeof pushUndo === 'function') pushUndo();
     nodes.length = 0;
     connections.length = 0;
     nextId = state.nextId || 1;
@@ -306,6 +309,7 @@ function importProject(event) {
         addChatMsg('ai', msg);
       }
 
+      if (typeof pushUndo === 'function') pushUndo();
       nodes = [];
       connections = [];
       nextId = project.nextId || 1;
@@ -445,6 +449,7 @@ async function loadFromCloud() {
   }
 
   // Restore nodes (now that generated effects are registered)
+  if (typeof pushUndo === 'function') pushUndo();
   nodes.length = 0;
   connections.length = 0;
   nextId = project.nextId || 1;
