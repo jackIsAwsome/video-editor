@@ -419,6 +419,12 @@ document.addEventListener('keydown', e => {
   if ((e.key === 'Delete' || e.key === 'Backspace') && selectedNode && document.activeElement === document.body) {
     deleteNode(selectedNode.id);
   }
+  if (e.key === ' ' && document.activeElement === document.body) {
+    e.preventDefault();
+    if (origVideo.src) {
+      origVideo.paused ? origVideo.play().catch(() => {}) : origVideo.pause();
+    }
+  }
   if (e.key === 'Escape') {
     connectingFrom = null;
     drawConnections();
