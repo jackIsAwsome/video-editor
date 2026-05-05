@@ -820,6 +820,34 @@ void main() {
 \`\`\`
 注意：上面的 /cols 和 /rows 除法才是"裁剪"的关键——源纹理被等分成 cols×rows 个区域，每个格子采样不同的区域。不要写成 vec2(lx/cellW, ly/cellH) 然后整体缩放，那样会拉伸。
 
+**时间动画类特效的写法指南（u_time 使用模式）：**
+u_time 是秒为单位的递增时间，配合 sin/cos/fract/mod 可以实现各种动画。以下是常用模式：
+
+1. **往复脉冲**（缩放呼吸、亮度闪烁）：
+   float t = sin(u_time * u_speed) * u_strength;  // -strength ~ +strength 往复
+   float t = sin(u_time * u_speed) * 0.5 + 0.5;   // 0~1 往复（适合做 alpha 或 mix）
+
+2. **单向流动**（滚动、位移、进度条）：
+   float t = fract(u_time * u_speed);  // 0~1 循环（每 1/speed 秒重置一次）
+
+3. **持续偏移**（传送带、瀑布流）：
+   vec2 uv2 = uv + vec2(u_time * u_speedX, u_time * u_speedY);  // UV 坐标持续平移
+
+4. **旋转动画**：
+   float angle = u_time * u_speed;
+   vec2 rotated = uv * mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+
+5. **波形扭曲**（水波纹、热浪）：
+   float wave = sin(uv.x * u_freq + u_time * u_speed) * u_amplitude;
+   uv.y += wave;
+
+6. **多相位组合**（复杂运动）：
+   float phase1 = sin(u_time * 1.7);
+   float phase2 = cos(u_time * 2.3);
+   float combined = phase1 * 0.6 + phase2 * 0.4;
+
+**重要提醒**：只要特效需要"动"，就必须在着色器中使用 u_time。用户说"动画"、"运动"、"滚动"、"闪烁"、"脉冲"、"移动"、"旋转"等关键词时，都要用 u_time 来实现。
+
 **编写着色器后的自检清单：**
 1. 每个 = 号左右两边类型一致吗？左边是 float 右边就不能是 vec2/vec3/vec4
 2. uniform 参数是否已逐一在 glsl 中声明？
