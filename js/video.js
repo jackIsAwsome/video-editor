@@ -103,8 +103,7 @@ function newProject() {
     generatedEffectDefs.length = 0;
     if (typeof saveGeneratedEffects === 'function') saveGeneratedEffects();
   }
-  // Clear video
-  origVideo.src = '';
+  // Keep current video (don't clear — user expects it to persist)
   // Clear cache
   localStorage.removeItem('cached_project');
   // Reset view
