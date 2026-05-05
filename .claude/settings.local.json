@@ -42,7 +42,9 @@
       "Bash(python server.py --port 8000)",
       "Bash(node --check effects/text2d.js)",
       "Bash(node --check effects/text3d.js)",
-      "Bash(node *)"
+      "Bash(node *)",
+      "Bash(python3 -c \"import py_compile; py_compile.compile\\('config.py', doraise=True\\); print\\('Syntax OK'\\)\")",
+      "Bash(python -c \"import py_compile; py_compile.compile\\('config.py', doraise=True\\); print\\('Syntax OK'\\)\")"
     ]
   }
 }

@@ -107,6 +107,7 @@ async function loginUser(name, pwd) {
     if (serverResult.ok) {
       currentUser = name;
       localStorage.setItem('current_user', name);
+      if (typeof _cloudAutoSaveDisabled !== 'undefined') _cloudAutoSaveDisabled = false;
       if (!localStorage.getItem('user_' + name + '_pwd')) {
         const hash = await hashPassword(pwd);
         localStorage.setItem('user_' + name + '_pwd', hash);

@@ -126,6 +126,7 @@ function newProject() {
 }
 
 // ── Project auto-save/restore ──────────────────────
+let _cloudAutoSaveDisabled = false;
 function autoSave() {
   try {
     const genEffects = typeof generatedEffectDefs !== 'undefined' ? generatedEffectDefs.map(d => ({
@@ -152,9 +153,11 @@ function autoSave() {
       scale: typeof scale !== 'undefined' ? scale : 1
     };
     localStorage.setItem('cached_project', JSON.stringify(state));
-    // Fire-and-forget cloud save
-    if (typeof API !== 'undefined' && typeof currentUser !== 'undefined' && currentUser) {
-      API.saveProject('auto-save', state).catch(() => {});
+    // Fire-and-forget cloud save (skip if 401 was received, or no token, or not logged in)
+    if (!_cloudAutoSaveDisabled && typeof API !== 'undefined' && API.isServerAvailable() && API.getToken()) {
+      API.saveProject('auto-save', state).then(r => {
+        if (r._unauthorized) _cloudAutoSaveDisabled = true;
+      }).catch(() => {});
     }
   } catch(e) {}
 }
