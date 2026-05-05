@@ -514,6 +514,10 @@ async function executeActions(actions, apiKey, typingEl) {
 // Local keyword-based action detection (simulated mode)
 function tryLocalActions(text) {
   const lower = text.toLowerCase();
+  // Detect @mention — need API key for effect modification
+  if (/@\w+/.test(text) && (lower.includes('修改') || lower.includes('改') || lower.includes('调整') || lower.includes('颠倒') || lower.includes('翻转'))) {
+    return '要修改 @mention 的特效，需要配置 DeepSeek API Key。请在左侧栏 ⚙ 设置中填入 API Key，然后重新发送修改请求。';
+  }
   const addKeywords = ['添加', '创建', '增加', '加一个', '新建', '加入', 'add', 'create', '帮我', '生成', '制作'];
 
   if (lower.includes('删除所有') || lower.includes('清除所有') || lower.includes('清空') || lower.includes('全部删除')) {
@@ -579,6 +583,47 @@ function getTime() {
   return now.getHours().toString().padStart(2, '0') + ':' + now.getMinutes().toString().padStart(2, '0');
 }
 
+// ── @Mention expansion ──────────────────────────────
+
+function expandMentions(msg) {
+  const mentionRegex = /@(\w+)/g;
+  const mentions = [];
+  let m;
+  while ((m = mentionRegex.exec(msg)) !== null) {
+    mentions.push(m[1]);
+  }
+  if (mentions.length === 0) return msg;
+
+  const parts = [msg];
+  const seen = new Set();
+
+  mentions.forEach(typeName => {
+    if (seen.has(typeName)) return;
+    seen.add(typeName);
+
+    // Look up in generatedEffectDefs first, then EffectRegistry
+    let def = generatedEffectDefs.find(d => d.type === typeName);
+    if (!def) def = EffectRegistry.all().find(e => e.type === typeName);
+
+    if (def && def.shader) {
+      const paramsJson = JSON.stringify({
+        type: def.type,
+        category: def.category || 'filter',
+        icon: def.icon || '🎬',
+        color: def.color || '#e94560',
+        params: (def.params || []).map(p => ({
+          name: p.name, label: p.label, min: p.min, max: p.max,
+          step: p.step, default: p.default, unit: p.unit || ''
+        }))
+      }, null, 2);
+
+      parts.push(`\n\n---\n⚠️ 请立即输出修正后的 [GEN_EFFECT] 块来热更新 @${typeName} 特效。type 必须保持为 "${typeName}"。\n\n当前 @${typeName} 的完整定义如下：\n[GEN_EFFECT]\n\`\`\`json\n${paramsJson}\n\`\`\`\n\`\`\`glsl\n${def.shader}\n\`\`\`\n[/GEN_EFFECT]`);
+    }
+  });
+
+  return parts.join('');
+}
+
 // ── Send message ───────────────────────────────────
 
 function sendChat() {
@@ -592,13 +637,15 @@ function sendChat() {
     return;
   }
 
+  // UI shows original message, AI gets expanded version with full effect definitions
   addChatMsg('user', msg);
-  chatHistory.push({ role: 'user', content: msg });
+  const expandedMsg = expandMentions(msg);
+  chatHistory.push({ role: 'user', content: expandedMsg });
   input.value = '';
 
   const apiKey = getApiKey();
   if (apiKey) {
-    callDeepSeek(apiKey, msg);
+    callDeepSeek(apiKey, expandedMsg);
   } else {
     const localReply = tryLocalActions(msg);
     if (localReply) {
@@ -628,6 +675,27 @@ function sendChat() {
 
 // ── System Prompt ───────────────────────────────────
 
+function getAvailableTypesText() {
+  const seen = new Set();
+  const parts = [];
+  // Built-in effects
+  EffectRegistry.all().forEach(e => {
+    if (seen.has(e.type)) return;
+    seen.add(e.type);
+    const label = typeNameMap[e.type] || e.type;
+    parts.push(`${e.type}(${label})`);
+  });
+  // AI-generated effects
+  if (typeof generatedEffectDefs !== 'undefined') {
+    generatedEffectDefs.forEach(e => {
+      if (seen.has(e.type)) return;
+      seen.add(e.type);
+      parts.push(`${e.type}(${e.type})`);
+    });
+  }
+  return parts.join(', ') || '暂无';
+}
+
 function getSystemPrompt() {
   return {
     role: 'system',
@@ -638,7 +706,7 @@ function getSystemPrompt() {
 - 创建已有节点：[ADD_NODE:类型名]，例如 [ADD_NODE:Blur]
 - 删除所有节点：[DELETE_ALL]
 - 自动连接节点链：[CONNECT]
-已有节点类型：Blur(模糊), Brightness(亮度), Contrast(对比度), Saturation(饱和度), HueRotate(色相旋转), Sepia(怀旧), Grayscale(灰度), Opacity(不透明度), Invert(反相), Vignette(暗角), Pixelate(像素化), Sharpen(锐化), FlipH(水平翻转), Grain(颗粒), Chromatic(色差), Glitch(故障), Scanlines(扫描线), NoiseRGB(RGB噪点), MotionTrail(残影拖尾), Rotate(旋转)
+当前已有节点类型（实时列表）：${getAvailableTypesText()}
 
 ## 生成全新特效
 当用户要求创建全新特效、自定义效果、或者需要现在不存在的效果时，使用 [GEN_EFFECT] 标签生成新的特效。格式如下：
