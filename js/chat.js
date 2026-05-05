@@ -4,6 +4,7 @@ const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 
 let chatHistory = [];
+const effectMemory = [];  // AI remembers generated effects for future modifications
 
 // ── Effect name aliases (Chinese / English → type) ──
 const effectAliases = {
@@ -56,6 +57,19 @@ function autoConnectChain() {
   });
   connections.push({ from: prev.id, to: out.id });
   drawConnections();
+}
+
+// ── Effect Memory (injected into system prompt) ─────
+
+function rememberEffectInContext(fullDef) {
+  const paramsStr = fullDef.params.map(p =>
+    `${p.name}(${p.label}:${p.min}~${p.max},默认${p.default})`
+  ).join(' ');
+  const entry = `类型=${fullDef.type} 着色器=${fullDef.shaderName} 参数: ${paramsStr}\n着色器代码:\n${fullDef.shader}`;
+  const idx = effectMemory.findIndex(m => m.startsWith('类型=' + fullDef.type + ' '));
+  if (idx >= 0) effectMemory.splice(idx, 1);
+  effectMemory.push(entry);
+  if (effectMemory.length > 20) effectMemory.shift();
 }
 
 // ── AI-Generated Effect Registration ───────────────
@@ -358,6 +372,13 @@ function registerGeneratedEffect(def) {
       saveGeneratedEffects();
       buildSidebar();
       renderAll();
+      // Force video frame re-render with updated shader
+      if (typeof glReady !== 'undefined' && glReady && typeof processFrameGL === 'function') {
+        const v = document.getElementById('orig-video');
+        const c = document.getElementById('fx-canvas');
+        if (v && c && v.videoWidth > 0) processFrameGL(v, c, getChain);
+      }
+      rememberEffectInContext(fullDef);
       return { ok: true, msg: orphaned
         ? `已热更新「${typeName}」并自动连线，特效已实时生效。`
         : `已热更新「${typeName}」特效，着色器与参数已实时生效。`, typeName };
@@ -375,6 +396,12 @@ function registerGeneratedEffect(def) {
     buildSidebar();
     addNode(typeName);
     autoConnectChain();
+    if (typeof glReady !== 'undefined' && glReady && typeof processFrameGL === 'function') {
+      const v = document.getElementById('orig-video');
+      const c = document.getElementById('fx-canvas');
+      if (v && c && v.videoWidth > 0) processFrameGL(v, c, getChain);
+    }
+    rememberEffectInContext(fullDef);
     return { ok: true, msg: `已生成「${typeName}」特效并创建节点，已自动连线，可在左侧 AI 生成分类中找到。`, typeName };
   } catch (e) {
     return { ok: false, msg: '特效操作失败: ' + e.message };
@@ -699,14 +726,51 @@ void main() {
 }
 \`\`\`
 
+**分屏/画中画/网格类特效的写法模板（裁剪不拉伸）：**
+关键原则：每个格子的 UV 映射到源纹理的不同区域，而不是把整个纹理缩小塞进格子。
+\`\`\`glsl
+uniform float u_gap;  // 间隔线宽度
+void main() {
+  vec2 uv = v_texCoord;
+  // 行列数（可按需调整）
+  float cols = 2.0; float rows = 2.0;
+  float gap = u_gap;
+  float cellW = (1.0 - gap * (cols - 1.0)) / cols;
+  float cellH = (1.0 - gap * (rows - 1.0)) / rows;
+  // 当前像素落在哪个格子
+  float ci = floor(uv.x / (cellW + gap));
+  float ri = floor(uv.y / (cellH + gap));
+  // 格子内的局部坐标
+  float lx = mod(uv.x, cellW + gap);
+  float ly = mod(uv.y, cellH + gap);
+  // 间隔线区域 → 黑色
+  if (lx > cellW || ly > cellH || ci >= cols || ri >= rows) { fragColor = vec4(0.0); return; }
+  // 局部UV归一化 → 映射到源纹理对应区域（裁剪！）
+  vec2 srcUV = vec2((ci + lx / cellW) / cols, (ri + ly / cellH) / rows);
+  fragColor = texture(u_tex, srcUV);
+}
+\`\`\`
+注意：上面的 /cols 和 /rows 除法才是"裁剪"的关键——源纹理被等分成 cols×rows 个区域，每个格子采样不同的区域。不要写成 vec2(lx/cellW, ly/cellH) 然后整体缩放，那样会拉伸。
+
 **编写着色器后的自检清单：**
 1. 每个 = 号左右两边类型一致吗？左边是 float 右边就不能是 vec2/vec3/vec4
 2. uniform 参数是否已逐一在 glsl 中声明？
 3. texture() 返回值是否赋给了 vec4？
 4. 所有浮点数字面值是否带了小数点？（写 0.0 而不是 0）
 
-## 修改已有生成特效
-当用户要求修改之前生成的特效（如"把鱼眼强度改成0到10"、"给发光效果加个颜色参数"），使用 [GEN_EFFECT] 标签，type 字段写原来的类型名。系统会识别为热更新：自动替换着色器、更新参数定义、刷新所有同类型节点，无需手动删除重建。
+## 修改已有生成特效（重要！）
+当用户要求修改之前生成的特效（如"把强度改成0到10"、"给效果加个颜色参数"、"修改缩放中心"），你必须：
+1. 查看下方「已生成特效记忆」中的原始定义，确认正确的 type 名称和参数结构
+2. 用 [GEN_EFFECT] 标签输出**完整的**修正后 JSON 和着色器代码（不要只写改动的部分！）
+3. type 字段必须和原来一模一样，系统靠 type 名称匹配热更新
+4. 即使是微小的参数调整，也必须输出完整着色器代码（不能省略未改动的部分）
+5. 修改着色器时参照记忆中的原始代码进行修改，保持代码风格一致
+
+示例：用户说"把发光强度改成0到3"
+→ 输出完整的 [GEN_EFFECT]，type 保持 "GlowEffect"，params 中 intensity 的 max 改为 3，其他 params 原样保留，着色器完整输出。
+
+## 已生成特效记忆
+${effectMemory.length > 0 ? effectMemory.map((m, i) => `### ${i + 1}\n${m}`).join('\n\n') : '（暂无已生成的特效）'}
 
 请用中文回复。当用户要求创建已有特效时用 [ADD_NODE]，当要求生成全新的或修改现有自定义特效时才用 [GEN_EFFECT] 编写新的着色器。`
   };
@@ -817,6 +881,7 @@ function addChatMsg(role, text) {
 
 function clearChatContext() {
   chatHistory = [];
+  effectMemory.length = 0;
   const container = document.getElementById('chat-messages');
   // Remove all messages except the first welcome message
   while (container.children.length > 1) {
