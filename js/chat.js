@@ -881,7 +881,11 @@ async function askDeepSeek(apiKey, messages) {
     throw new Error(err.error?.message || 'API请求失败: HTTP ' + resp.status);
   }
   const data = await resp.json();
-  return data.choices[0].message.content;
+  const msg = data.choices[0].message;
+  return {
+    content: msg.content || '',
+    reasoning: msg.reasoning_content || ''
+  };
 }
 
 // ── Auto-fix shader compilation errors ───────────────
@@ -921,7 +925,7 @@ ${errorMsg}
   const messages = [getSystemPrompt(), fixPrompt];
 
   const rawReply = await askDeepSeek(apiKey, messages);
-  const { actions } = parseActionTags(rawReply);
+  const { actions } = parseActionTags(rawReply.content || '');
   const genAction = actions.find(a => a.action === 'genEffect');
   if (!genAction) return null;
   return genAction.def;
@@ -936,8 +940,10 @@ async function callDeepSeek(apiKey, userMsg) {
 
   try {
     const rawReply = await askDeepSeek(apiKey, messages);
+    const replyText = rawReply.content || '';
+    const reasoningText = rawReply.reasoning || '';
 
-    const { cleanText, actions } = parseActionTags(rawReply);
+    const { cleanText, actions } = parseActionTags(replyText);
     const actionMsgs = await executeActions(actions, apiKey, typingEl);
 
     let finalReply = cleanText;
@@ -945,7 +951,14 @@ async function callDeepSeek(apiKey, userMsg) {
       finalReply = '🔧 ' + actionMsgs.join('\n🔧 ') + '\n\n' + cleanText;
     }
 
-    typingEl.innerHTML = finalReply + '<br><span class="time">' + getTime() + '</span>';
+    // Build display: reasoning in a collapsible block, then the reply
+    let displayHtml = '';
+    if (reasoningText) {
+      const safeReasoning = reasoningText.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      displayHtml += '<details class="reasoning-block"><summary>💭 思考过程</summary><div class="reasoning-content">' + safeReasoning + '</div></details>';
+    }
+    displayHtml += finalReply + '<br><span class="time">' + getTime() + '</span>';
+    typingEl.innerHTML = displayHtml;
     chatHistory.push({ role: 'assistant', content: finalReply });
   } catch (e) {
     typingEl.innerHTML = '❌ ' + e.message + '<br><span class="time">' + getTime() + '</span>';
