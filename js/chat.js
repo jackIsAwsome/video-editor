@@ -1021,6 +1021,18 @@ function handleMentionInput(e) {
 
 document.getElementById('chat-input').addEventListener('input', handleMentionInput);
 document.getElementById('chat-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') {
+    // If mention list is visible, let mention handler deal with it (it calls preventDefault)
+    if (mentionVisible && mentionIndex >= 0) {
+      handleMentionKeydown(e);
+      return;
+    }
+    // If composing (IME), don't send
+    if (e.isComposing) return;
+    e.preventDefault();
+    sendChat();
+    return;
+  }
   handleMentionKeydown(e);
 });
 
