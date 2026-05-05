@@ -18,7 +18,7 @@
     <button onclick="document.getElementById('project-file-input').click()" data-i18n="importProject">📥 导入工程</button>
     <button onclick="newProject()" style="background:#555;border-color:#666;" data-i18n="newProject">📄 新建工程</button>
     <button onclick="saveToCloud()" style="background:#2e7d32;border-color:#2e7d32;" data-i18n="cloudSave">☁️ 云保存</button>
-    <button onclick="loadFromCloud()" style="background:#2e7d32;border-color:#2e7d32;" data-i18n="cloudLoad">☁️ 云加载</button>
+    <button onclick="showCloudManage()" style="background:#2e7d32;border-color:#2e7d32;" data-i18n="cloudManage">📋 云管理</button>
     <span class="sep"></span>
     <button id="btn-export-video" onclick="startExportVideo()" style="background:#b71c1c;border-color:#b71c1c;" data-i18n="exportVideo">🎥 导出视频</button>
     <button id="btn-undo" onclick="performUndo()" disabled title="Ctrl+Z" style="background:#333;border-color:#555;" data-i18n="undo">↩ 撤销</button>
@@ -193,5 +193,41 @@
 <script src="js/chat.js"></script>
 <script src="js/video.js"></script>
 <script src="js/app.js"></script>
+
+<!-- Cloud Management Modal -->
+<div id="cloud-manage-modal" style="display:none;">
+  <div class="cm-overlay" onclick="closeCloudManage()"></div>
+  <div class="cm-dialog">
+    <div class="cm-header">
+      <span data-i18n="cloudManageTitle">云端工程管理</span>
+      <button class="cm-close" onclick="closeCloudManage()">&times;</button>
+    </div>
+    <div class="cm-body" id="cm-project-list">
+      <div class="cm-loading">加载中...</div>
+    </div>
+    <div class="cm-footer">
+      <button class="cm-btn-cancel" onclick="closeCloudManage()" data-i18n="settingsCancel">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div id="cloud-delete-modal" style="display:none;">
+  <div class="cm-overlay"></div>
+  <div class="cm-dialog cm-dialog-sm">
+    <div class="cm-header">
+      <span>确认删除</span>
+      <button class="cm-close" onclick="closeCloudDeleteConfirm()">&times;</button>
+    </div>
+    <div class="cm-body">
+      <p id="cm-delete-msg"></p>
+    </div>
+    <div class="cm-footer">
+      <button class="cm-btn-cancel" onclick="closeCloudDeleteConfirm()">取消</button>
+      <button class="cm-btn-danger" id="cm-delete-confirm-btn" onclick="confirmCloudDelete()">删除</button>
+    </div>
+  </div>
+</div>
+
 </body>
 </html>

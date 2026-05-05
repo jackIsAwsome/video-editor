@@ -429,6 +429,11 @@ async function loadFromCloud() {
     return;
   }
 
+  restoreProjectData(project);
+  addChatMsg('ai', t('msgProjectImported', { nodes: nodes.length, conns: connections.length }));
+}
+
+function restoreProjectData(project) {
   // Restore generated effects FIRST (so their types are in EffectRegistry before nodes reference them)
   if (project.generatedEffects && project.generatedEffects.length > 0) {
     project.generatedEffects.forEach(def => {
@@ -439,7 +444,6 @@ async function loadFromCloud() {
         // Update existing generated effect, or register new one
         const genIdx = generatedEffectDefs.findIndex(d => d.type === def.type);
         if (genIdx >= 0) {
-          // Remove old registration from EffectRegistry
           const all = EffectRegistry.all();
           const oldIdx = all.findIndex(e => e.type === def.type);
           if (oldIdx >= 0) all.splice(oldIdx, 1);
@@ -451,7 +455,6 @@ async function loadFromCloud() {
         }
         generatedEffectDefs.push(def);
         if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
-        // Sync existing nodes' params with updated definition
         if (typeof nodes !== 'undefined') {
           nodes.filter(n => n.type === def.type).forEach(node => {
             const newParams = {};
@@ -502,7 +505,163 @@ async function loadFromCloud() {
   autoSave();
   // Reconcile server IDs for restored generated effects
   if (typeof syncEffectsAfterLogin === 'function') syncEffectsAfterLogin();
+}
+
+let _cloudProjects = [];
+let _pendingDeleteId = null;
+
+function showCloudManage() {
+  const modal = document.getElementById('cloud-manage-modal');
+  if (modal) modal.style.display = 'flex';
+  refreshCloudProjectList();
+}
+
+function closeCloudManage() {
+  const modal = document.getElementById('cloud-manage-modal');
+  if (modal) modal.style.display = 'none';
+}
+
+function closeCloudDeleteConfirm() {
+  const modal = document.getElementById('cloud-delete-modal');
+  if (modal) modal.style.display = 'none';
+  _pendingDeleteId = null;
+}
+
+async function refreshCloudProjectList() {
+  const listEl = document.getElementById('cm-project-list');
+  if (!listEl) return;
+
+  if (typeof API === 'undefined' || !currentUser) {
+    listEl.innerHTML = '<div class="cm-empty">' + t('msgNeedLoginCloud') + '</div>';
+    return;
+  }
+
+  listEl.innerHTML = '<div class="cm-loading">加载中...</div>';
+
+  const result = await API.listProjects();
+  if (result._offline || !result.ok) {
+    listEl.innerHTML = '<div class="cm-empty">' + (result._offline ? t('msgServerUnavailable') : t('msgCloudLoadFailed') + ': ' + (result.msg || '')) + '</div>';
+    return;
+  }
+  if (!result.projects || result.projects.length === 0) {
+    listEl.innerHTML = '<div class="cm-empty">' + t('msgNoCloudProjects') + '</div>';
+    _cloudProjects = [];
+    return;
+  }
+
+  _cloudProjects = result.projects;
+  let html = '';
+  result.projects.forEach(p => {
+    html += '<div class="cm-project-item">' +
+      '<div class="cm-project-info">' +
+        '<div class="cm-project-name">' + escHtml(p.name) + '</div>' +
+        '<div class="cm-project-time">' + escHtml(p.updated_at || '') + '</div>' +
+      '</div>' +
+      '<div class="cm-project-actions">' +
+        '<button class="cm-btn-load" onclick="cloudLoadProject(' + p.id + ')">加载</button>' +
+        '<button class="cm-btn-del" onclick="askDeleteProject(' + p.id + ')">删除</button>' +
+      '</div>' +
+    '</div>';
+  });
+  listEl.innerHTML = html;
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+async function cloudLoadProject(id) {
+  const loadResult = await API.getProject(id);
+  if (!loadResult.ok) {
+    addChatMsg('ai', t('msgCloudLoadFailed') + ': ' + (loadResult.msg || ''));
+    return;
+  }
+  const project = loadResult.project.data;
+  if (!project.nodes || !project.connections) {
+    addChatMsg('ai', t('importFailed'));
+    return;
+  }
+  restoreProjectData(project);
   addChatMsg('ai', t('msgProjectImported', { nodes: nodes.length, conns: connections.length }));
+  closeCloudManage();
+}
+
+function askDeleteProject(id) {
+  const project = _cloudProjects.find(p => p.id === id);
+  if (!project) return;
+  _pendingDeleteId = id;
+  const msgEl = document.getElementById('cm-delete-msg');
+  if (msgEl) {
+    msgEl.textContent = '确定要删除云端工程「' + project.name + '」吗？此操作不可撤销。';
+  }
+  const modal = document.getElementById('cloud-delete-modal');
+  if (modal) modal.style.display = 'flex';
+}
+
+async function confirmCloudDelete() {
+  if (!_pendingDeleteId) return;
+  const id = _pendingDeleteId;
+  const project = _cloudProjects.find(p => p.id === id);
+  const projectName = project ? project.name : ('#' + id);
+  closeCloudDeleteConfirm();
+  _pendingDeleteId = null;
+
+  // Use raw fetch to bypass _fetch wrapper, for reliable DELETE debugging
+  const baseUrl = (location.protocol === 'file:') ? 'http://localhost:8000' : location.origin;
+  const url = baseUrl + '/api/projects/' + id;
+  const headers = {};
+  if (typeof API !== 'undefined' && API.getToken()) {
+    headers['Authorization'] = 'Bearer ' + API.getToken();
+  }
+  console.log('DELETE ' + url);
+
+  try {
+    const resp = await fetch(url, { method: 'DELETE', headers });
+    console.log('DELETE response status:', resp.status);
+    const data = await resp.json();
+    console.log('DELETE response body:', JSON.stringify(data));
+
+    if (resp.ok) {
+      // Verify by re-fetching from server
+      try {
+        const vResp = await fetch(baseUrl + '/api/projects', { headers });
+        if (vResp.ok) {
+          const vData = await vResp.json();
+          const stillThere = vData.projects && vData.projects.find(p => p.id === id);
+          if (stillThere) {
+            addChatMsg('ai', '⚠️ 删除失败：服务器返回成功但工程仍在列表中。ID=' + id + ' 状态码=' + resp.status + ' 响应=' + JSON.stringify(data));
+            _cloudProjects = vData.projects || [];
+            refreshCloudProjectList();
+            return;
+          }
+        }
+      } catch (ve) {
+        console.warn('Delete verify fetch failed:', ve);
+      }
+      addChatMsg('ai', t('cloudDeleted', { name: projectName }));
+      _cloudProjects = _cloudProjects.filter(p => p.id !== id);
+      refreshCloudProjectList();
+    } else if (resp.status === 401) {
+      addChatMsg('ai', t('cloudDeleteFailed') + ': ' + t('msgNeedReLogin'));
+    } else if (resp.status === 404) {
+      addChatMsg('ai', t('cloudDeleteFailed') + ': 工程不存在（可能已被删除）');
+      // Refresh list anyway since our local state may be stale
+      _cloudProjects = _cloudProjects.filter(p => p.id !== id);
+      refreshCloudProjectList();
+    } else {
+      addChatMsg('ai', t('cloudDeleteFailed') + ': HTTP ' + resp.status + ' ' + (data.detail || ''));
+    }
+  } catch (e) {
+    console.error('DELETE fetch error:', e);
+    addChatMsg('ai', t('cloudDeleteFailed') + ': ' + (e.message || '网络错误'));
+  }
+}
+
+// Backward-compatible entry point for the button
+function manageCloudProjects() {
+  showCloudManage();
 }
 
 // ── Timeline ───────────────────────────────────────

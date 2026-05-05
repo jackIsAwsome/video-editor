@@ -106,6 +106,12 @@ const I18N = (() => {
     // ── Cloud / server ──
     cloudSave:            { zh: '☁️ 云保存', en: '☁️ Cloud Save' },
     cloudLoad:            { zh: '☁️ 云加载', en: '☁️ Cloud Load' },
+    cloudManage:          { zh: '📋 云管理', en: '📋 Cloud Manage' },
+    cloudManageTitle:     { zh: '云端工程管理', en: 'Cloud Project Management' },
+    cloudManageHint:      { zh: '输入序号加载，输入 d+序号 删除（如 d1），输入 0 取消', en: 'Enter number to load, d+number to delete (e.g. d1), 0 to cancel' },
+    cloudDeleteConfirm:   { zh: '确定要删除云端工程「{name}」吗？此操作不可撤销。\n\n输入"确定"确认删除。', en: 'Delete cloud project "{name}"? This cannot be undone.\n\nType "OK" to confirm deletion.' },
+    cloudDeleted:         { zh: '云端工程「{name}」已删除。', en: 'Cloud project "{name}" deleted.' },
+    cloudDeleteFailed:    { zh: '删除失败', en: 'Delete failed' },
     marketplaceTitle:     { zh: '特效市场', en: 'Effect Marketplace' },
     marketplaceSearch:    { zh: '搜索特效...', en: 'Search effects...' },
     marketplaceTooltip:   { zh: '特效市场', en: 'Effect Marketplace' },
