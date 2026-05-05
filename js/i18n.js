@@ -109,6 +109,8 @@ const I18N = (() => {
     marketplaceTitle:     { zh: '特效市场', en: 'Effect Marketplace' },
     marketplaceSearch:    { zh: '搜索特效...', en: 'Search effects...' },
     marketplaceTooltip:   { zh: '特效市场', en: 'Effect Marketplace' },
+    clearChatTooltip:     { zh: '清空AI上下文', en: 'Clear AI Context' },
+    msgContextCleared:    { zh: '上下文已清空，现在可以开始新的对话。', en: 'Context cleared. You can start a new conversation.' },
     msgRegisterCloud:     { zh: '注册成功（已同步到云端）', en: 'Registered (synced to cloud)' },
     msgRegisterFailed:    { zh: '注册失败，请稍后再试', en: 'Registration failed, please try again' },
     msgLoginCloud:        { zh: '登录成功（已连接到云端）', en: 'Logged in (connected to cloud)' },

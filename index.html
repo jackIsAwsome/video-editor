@@ -117,6 +117,7 @@
       <div id="chat-input-wrap">
         <input type="text" id="chat-input" data-i18n-placeholder="chatPlaceholder" placeholder="输入消息..." onkeydown="if(event.key==='Enter')sendChat()">
         <button onclick="sendChat()">➤</button>
+        <button id="btn-clear-chat" onclick="clearChatContext()" data-i18n-title="clearChatTooltip" title="清空AI上下文">🗑</button>
       </div>
     </div>
   </div>

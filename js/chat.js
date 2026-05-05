@@ -813,6 +813,18 @@ function addChatMsg(role, text) {
   return el;
 }
 
+// ── Clear Chat Context ──────────────────────────────
+
+function clearChatContext() {
+  chatHistory = [];
+  const container = document.getElementById('chat-messages');
+  // Remove all messages except the first welcome message
+  while (container.children.length > 1) {
+    container.lastChild.remove();
+  }
+  addChatMsg('ai', t('msgContextCleared'));
+}
+
 // ── Settings ───────────────────────────────────────
 
 function toggleSettings() {
