@@ -422,15 +422,41 @@ function parseActionTags(text) {
   return { cleanText, actions };
 }
 
-function executeActions(actions) {
+async function executeActions(actions, apiKey, typingEl) {
   const msgs = [];
-  actions.forEach(act => {
+  for (const act of actions) {
     if (act.action === 'add') {
       addNode(act.type);
       msgs.push(`已创建「${typeNameMap[act.type] || act.type}」节点`);
     } else if (act.action === 'genEffect') {
-      const result = registerGeneratedEffect(act.def);
-      msgs.push(result.msg);
+      let result = registerGeneratedEffect(act.def);
+      // Auto-fix on shader compilation failure
+      if (!result.ok && result.msg.includes('着色器编译失败') && apiKey) {
+        const errorMsg = result.msg;
+        if (typingEl) {
+          typingEl.innerHTML = '⚠️ 着色器编译失败，AI 正在自动修正...<br><span class="time">' + getTime() + '</span>';
+        }
+        for (let retry = 1; retry <= MAX_FIX_RETRIES; retry++) {
+          const fixedDef = await autoFixEffect(act.def, errorMsg, apiKey);
+          if (!fixedDef) {
+            msgs.push(`🔄 第${retry}次自动修正失败：AI 未返回有效修正方案`);
+            break;
+          }
+          result = registerGeneratedEffect(fixedDef);
+          if (result.ok) {
+            msgs.push(`✅ 第${retry}次自动修正成功！` + result.msg);
+            break;
+          }
+          msgs.push(`🔄 第${retry}次自动修正仍失败，继续尝试...`);
+          // Use updated def for next retry
+          act.def = fixedDef;
+        }
+      }
+      if (!result.ok) {
+        msgs.push('❌ ' + result.msg);
+      } else if (!result.msg.includes('自动修正成功')) {
+        msgs.push(result.msg);
+      }
     } else if (act.action === 'deleteAll') {
       const count = nodes.length;
       nodes = [];
@@ -454,7 +480,7 @@ function executeActions(actions) {
         msgs.push('已自动连接节点链。');
       }
     }
-  });
+  }
   return msgs;
 }
 
@@ -573,12 +599,10 @@ function sendChat() {
   }
 }
 
-// ── DeepSeek API call ──────────────────────────────
+// ── System Prompt ───────────────────────────────────
 
-async function callDeepSeek(apiKey, userMsg) {
-  const typingEl = addChatMsg('ai', '思考中...');
-
-  const systemPrompt = {
+function getSystemPrompt() {
+  return {
     role: 'system',
     content: `你是一个视频特效编辑器的AI助手。你可以帮助用户了解各种视频特效，建议特效组合，解释参数含义。
 
@@ -617,7 +641,7 @@ void main() {
 
 GLSL 着色器规范：
 - 以下 uniform 已自动声明，无需重复声明：sampler2D u_tex（输入纹理）、vec2 u_res（分辨率）、float u_time（时间秒）
-- 已提供的输入：v_texCoord（纹理坐标 vec2）
+- 已提供的输入：v_texCoord（纹理坐标 vec2, 范围 0~1）
 - 输出到 fragColor（vec4）
 - 重要：params 中的每个参数，你必须在着色器中显式声明 uniform，如 params 有 {"name":"speed","label":"速度",...}，则着色器必须写 "uniform float u_speed;"，否则会编译失败
 - 着色器内容：只写你需要的 uniform 声明（如 u_speed）和 void main()函数体，不要写 #version、precision、in/out 等（会自动添加）
@@ -631,38 +655,141 @@ GLSL 着色器规范：
 - 如果需要自定义顶点着色器，在 JSON 中添加 "vs" 字段（GLSL ES 3.00 顶点着色器源码）。默认使用全屏四边形顶点着色器。
 - 如果需要自定义几何体（如点精灵、线段等），在 JSON 中添加 "geometry" 字段：{"vertices":[x,y,u,v,...],"attributes":[{"location":0,"size":2,"type":"FLOAT","offset":0},...],"stride":16,"vertexCount":6,"drawMode":"TRIANGLES"}。drawMode 可选: TRIANGLES, POINTS, LINES, LINE_STRIP, TRIANGLE_STRIP, TRIANGLE_FAN。
 
+## GLSL 类型安全规则（必须逐行检查！）
+
+着色器编译失败最常见的错误是类型维度不匹配（dimension mismatch），在写完着色器后必须逐行检查：
+
+**禁止的操作：**
+- ❌ float f = someVec2;  // 不能把 vec2 赋值给 float
+- ❌ vec2 v = someFloat;  // 不能把 float 赋值给 vec2
+- ❌ vec3 c = texture(...);  // texture() 返回 vec4，不是 vec3！用 vec4 c = texture(...)
+- ❌ float f = uv * 2.0;  // uv 是 vec2，结果也是 vec2，不能赋值给 float
+- ❌ if (uv = something)   // 单个 = 是赋值，比较用 ==
+
+**正确的类型操作：**
+- ✅ vec2 v = vec2(0.5);  // 从 float 构造 vec2
+- ✅ float f = v.x;  // 用 .x / .y / .z / .w 提取分量
+- ✅ float zoom = 1.0 + u_strength * sin(u_time);  // sin() 返回 float
+- ✅ vec2 scaled = delta * zoom;  // vec2 * float → vec2，正确
+- ✅ float len = length(someVec2);  // length() 返回 float
+- ✅ float d = distance(a, b);  // distance() 返回 float
+- ✅ vec4 col = texture(u_tex, uv);  // texture() 返回 vec4
+
+**缩放/动画类特效的写法模板：**
+\`\`\`glsl
+uniform float u_strength;
+uniform float u_speed;
+uniform float u_centerX;
+uniform float u_centerY;
+void main() {
+  vec2 center = vec2(0.5 + u_centerX, 0.5 + u_centerY);
+  vec2 delta = v_texCoord - center;
+  float ar = u_res.x / u_res.y;
+  delta.x *= ar;
+  float zoom = 1.0 + u_strength * sin(u_time * u_speed);
+  vec2 scaled = delta * zoom;
+  scaled.x /= ar;
+  vec2 uv = center + scaled;
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) {
+    fragColor = vec4(0.0, 0.0, 0.0, 0.0);
+    return;
+  }
+  vec4 col = texture(u_tex, uv);
+  fragColor = col;
+}
+\`\`\`
+
+**编写着色器后的自检清单：**
+1. 每个 = 号左右两边类型一致吗？左边是 float 右边就不能是 vec2/vec3/vec4
+2. uniform 参数是否已逐一在 glsl 中声明？
+3. texture() 返回值是否赋给了 vec4？
+4. 所有浮点数字面值是否带了小数点？（写 0.0 而不是 0）
+
 ## 修改已有生成特效
 当用户要求修改之前生成的特效（如"把鱼眼强度改成0到10"、"给发光效果加个颜色参数"），使用 [GEN_EFFECT] 标签，type 字段写原来的类型名。系统会识别为热更新：自动替换着色器、更新参数定义、刷新所有同类型节点，无需手动删除重建。
 
 请用中文回复。当用户要求创建已有特效时用 [ADD_NODE]，当要求生成全新的或修改现有自定义特效时才用 [GEN_EFFECT] 编写新的着色器。`
   };
+}
 
-  const messages = [systemPrompt, ...chatHistory.slice(-10)];
+// ── Generic DeepSeek API caller ──────────────────────
+
+async function askDeepSeek(apiKey, messages) {
+  const resp = await fetch(DEEPSEEK_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + apiKey
+    },
+    body: JSON.stringify({
+      model: DEEPSEEK_MODEL,
+      messages: messages,
+      stream: false
+    })
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || 'API请求失败: HTTP ' + resp.status);
+  }
+  const data = await resp.json();
+  return data.choices[0].message.content;
+}
+
+// ── Auto-fix shader compilation errors ───────────────
+
+const MAX_FIX_RETRIES = 3;
+
+async function autoFixEffect(def, errorMsg, apiKey) {
+  const jsonBlock = JSON.stringify({
+    type: def.type,
+    category: def.category,
+    icon: def.icon,
+    color: def.color,
+    params: def.params
+  }, null, 2);
+  const originalShader = def.shader || '';
+
+  const fixPrompt = {
+    role: 'user',
+    content: `我刚才让你生成的 [GEN_EFFECT] 特效着色器编译失败了，请根据错误信息修正。
+
+原始JSON定义：
+\`\`\`json
+${jsonBlock}
+\`\`\`
+
+原始着色器代码：
+\`\`\`glsl
+${originalShader}
+\`\`\`
+
+编译错误信息：
+${errorMsg}
+
+请修正着色器，然后只输出修正后的完整 [GEN_EFFECT] 块（包含JSON和glsl），不要输出其他解释。`
+  };
+
+  const messages = [getSystemPrompt(), fixPrompt];
+
+  const rawReply = await askDeepSeek(apiKey, messages);
+  const { actions } = parseActionTags(rawReply);
+  const genAction = actions.find(a => a.action === 'genEffect');
+  if (!genAction) return null;
+  return genAction.def;
+}
+
+// ── DeepSeek API call ──────────────────────────────
+
+async function callDeepSeek(apiKey, userMsg) {
+  const typingEl = addChatMsg('ai', '思考中...');
+
+  const messages = [getSystemPrompt(), ...chatHistory.slice(-10)];
 
   try {
-    const resp = await fetch(DEEPSEEK_API_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + apiKey
-      },
-      body: JSON.stringify({
-        model: DEEPSEEK_MODEL,
-        messages: messages,
-        stream: false
-      })
-    });
-
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      throw new Error(err.error?.message || 'API请求失败: HTTP ' + resp.status);
-    }
-
-    const data = await resp.json();
-    const rawReply = data.choices[0].message.content;
+    const rawReply = await askDeepSeek(apiKey, messages);
 
     const { cleanText, actions } = parseActionTags(rawReply);
-    const actionMsgs = executeActions(actions);
+    const actionMsgs = await executeActions(actions, apiKey, typingEl);
 
     let finalReply = cleanText;
     if (actionMsgs.length > 0) {
