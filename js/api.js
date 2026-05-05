@@ -85,9 +85,33 @@ const API = (() => {
 
   // ── Effects ──
 
-  async function uploadEffect(effectDef) {
-    // Map from internal field names to server field names
-    const body = {
+  async function getMyEffects() {
+    const result = await _fetch('GET', '/api/effects/mine');
+    if (result.ok && result.effects) {
+      result.effects.forEach(e => {
+        e._serverId = e.id;
+        e._serverUpdatedAt = e.updated_at;
+      });
+    }
+    return result;
+  }
+
+  async function getMarketplace(search, sort, page, limit) {
+    const params = new URLSearchParams();
+    if (search) params.set('search', search);
+    if (sort) params.set('sort', sort);
+    if (page) params.set('page', String(page));
+    if (limit) params.set('limit', String(limit));
+    const qs = params.toString();
+    return _fetch('GET', '/api/effects/marketplace' + (qs ? '?' + qs : ''));
+  }
+
+  async function getEffect(id) {
+    return _fetch('GET', '/api/effects/' + id);
+  }
+
+  function _effectBody(effectDef) {
+    return {
       type: effectDef.type,
       category: effectDef.category || 'filter',
       icon: effectDef.icon || '🤖',
@@ -115,37 +139,39 @@ const API = (() => {
         drawMode: effectDef.geometry.drawMode || 'TRIANGLES'
       } : null
     };
-    const result = await _fetch('POST', '/api/effects', body);
+  }
+
+  async function uploadEffect(effectDef) {
+    const body = _effectBody(effectDef);
+    let result = await _fetch('POST', '/api/effects', body);
+    // If effect already exists on server, update it instead
+    if (!result.ok && result.msg && result.msg.includes('已经上传过')) {
+      // Find the server ID by listing user effects
+      const mine = await getMyEffects();
+      if (mine.ok && mine.effects) {
+        const existing = mine.effects.find(e => e.type === effectDef.type);
+        if (existing) {
+          result = await _fetch('PUT', '/api/effects/' + existing.id, body);
+        }
+      }
+    }
     if (result.ok && result.effect) {
       result.effect._serverId = result.effect.id;
+      result.effect._serverUpdatedAt = result.effect.updated_at;
     }
     return result;
-  }
-
-  async function getMyEffects() {
-    const result = await _fetch('GET', '/api/effects/mine');
-    if (result.ok && result.effects) {
-      result.effects.forEach(e => { e._serverId = e.id; });
-    }
-    return result;
-  }
-
-  async function getMarketplace(search, sort, page, limit) {
-    const params = new URLSearchParams();
-    if (search) params.set('search', search);
-    if (sort) params.set('sort', sort);
-    if (page) params.set('page', String(page));
-    if (limit) params.set('limit', String(limit));
-    const qs = params.toString();
-    return _fetch('GET', '/api/effects/marketplace' + (qs ? '?' + qs : ''));
-  }
-
-  async function getEffect(id) {
-    return _fetch('GET', '/api/effects/' + id);
   }
 
   async function updateEffect(id, effectDef) {
-    return _fetch('PUT', '/api/effects/' + id, effectDef);
+    const body = _effectBody(effectDef);
+    // Remove 'type' field for update (server doesn't allow changing type)
+    const { type, ...updateBody } = body;
+    const result = await _fetch('PUT', '/api/effects/' + id, updateBody);
+    if (result.ok && result.effect) {
+      result.effect._serverId = result.effect.id;
+      result.effect._serverUpdatedAt = result.effect.updated_at;
+    }
+    return result;
   }
 
   async function deleteEffect(id) {

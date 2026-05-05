@@ -433,16 +433,34 @@ async function loadFromCloud() {
   if (project.generatedEffects && project.generatedEffects.length > 0) {
     project.generatedEffects.forEach(def => {
       if (!def.type || !def.shader) return;
-      // Skip if already registered (from built-in or previously loaded)
-      if (EffectRegistry.nodeDefs()[def.type]) return;
-      if (generatedEffectDefs.some(d => d.type === def.type)) return;
+      // Skip built-in effects (cannot overwrite)
+      if (EffectRegistry.nodeDefs()[def.type] && !generatedEffectDefs.some(d => d.type === def.type)) return;
       try {
+        // Update existing generated effect, or register new one
+        const genIdx = generatedEffectDefs.findIndex(d => d.type === def.type);
+        if (genIdx >= 0) {
+          // Remove old registration from EffectRegistry
+          const all = EffectRegistry.all();
+          const oldIdx = all.findIndex(e => e.type === def.type);
+          if (oldIdx >= 0) all.splice(oldIdx, 1);
+          generatedEffectDefs.splice(genIdx, 1);
+        }
         EffectRegistry.register(def);
         if (typeof compileEffectShader === 'function' && typeof glReady !== 'undefined' && glReady) {
-          compileEffectShader(def.shaderName);
+          compileEffectShader(def.shaderName, true);
         }
         generatedEffectDefs.push(def);
         if (typeof injectNodeCSS === 'function') injectNodeCSS(def.type, def.color);
+        // Sync existing nodes' params with updated definition
+        if (typeof nodes !== 'undefined') {
+          nodes.filter(n => n.type === def.type).forEach(node => {
+            const newParams = {};
+            (def.params || []).forEach(p => {
+              newParams[p.name] = (node.params[p.name] !== undefined) ? node.params[p.name] : p.default;
+            });
+            node.params = newParams;
+          });
+        }
       } catch (e) {
         console.warn('Cloud load effect failed:', def.type, e);
       }
@@ -482,6 +500,8 @@ async function loadFromCloud() {
 
   renderAll();
   autoSave();
+  // Reconcile server IDs for restored generated effects
+  if (typeof syncEffectsAfterLogin === 'function') syncEffectsAfterLogin();
   addChatMsg('ai', t('msgProjectImported', { nodes: nodes.length, conns: connections.length }));
 }
 

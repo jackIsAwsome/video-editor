@@ -370,6 +370,7 @@ function registerGeneratedEffect(def) {
       injectNodeCSS(typeName, fullDef.color);
       generatedEffectDefs.push(fullDef);
       saveGeneratedEffects();
+      if (typeof syncEffectToCloud === 'function') syncEffectToCloud(fullDef);
       buildSidebar();
       renderAll();
       // Force video frame re-render with updated shader
@@ -392,6 +393,7 @@ function registerGeneratedEffect(def) {
     }
     generatedEffectDefs.push(fullDef);
     saveGeneratedEffects();
+    if (typeof syncEffectToCloud === 'function') syncEffectToCloud(fullDef);
     injectNodeCSS(typeName, fullDef.color);
     buildSidebar();
     addNode(typeName);

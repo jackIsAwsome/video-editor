@@ -142,6 +142,7 @@ async function loginUser(name, pwd) {
 }
 
 function logoutUser() {
+  stopPeriodicSync();
   currentUser = '';
   localStorage.removeItem('current_user');
   // Clear server token
@@ -156,34 +157,154 @@ function logoutUser() {
 
 // ── Sync effects with server ──────────────────────
 
-async function syncEffectsAfterLogin() {
-  if (typeof API === 'undefined') return;
-  // Upload local-only effects to server
-  const localEffects = getUserEffects();
-  for (const def of localEffects) {
-    if (!def.type || !def.shader) continue;
-    if (def._serverId) continue; // already synced
+let _syncTimer = null;
+let _syncRunning = false;
+
+async function syncEffectToCloud(def) {
+  if (typeof API === 'undefined' || !currentUser) return;
+  if (!def.type || !def.shader) return;
+  if (!API.isServerAvailable() || !API.getToken()) return;
+  try {
     const result = await API.uploadEffect(def);
     if (result.ok && result.effect) {
       def._serverId = result.effect.id;
+      def._serverUpdatedAt = result.effect.updated_at;
+      // Persist updated _serverId / _serverUpdatedAt to localStorage
+      const localEffects = getUserEffects();
+      const idx = localEffects.findIndex(d => d.type === def.type);
+      if (idx >= 0) {
+        localEffects[idx]._serverId = def._serverId;
+        localEffects[idx]._serverUpdatedAt = def._serverUpdatedAt;
+        saveUserEffects(localEffects);
+      }
     }
-  }
-  if (localEffects.some(d => !d._serverId)) {
-    saveUserEffects(localEffects);
-  }
-  // Download server-only effects to local
-  const serverResult = await API.getMyEffects();
-  if (serverResult.ok && serverResult.effects) {
-    const localTypes = new Set(localEffects.map(d => d.type));
-    let added = false;
-    for (const srvEff of serverResult.effects) {
-      if (localTypes.has(srvEff.type)) continue;
-      localEffects.push(srvEff);
-      added = true;
-    }
-    if (added) saveUserEffects(localEffects);
+  } catch (e) {
+    console.warn('syncEffectToCloud failed:', def.type, e);
   }
 }
+
+// Download-only sync: pull server changes without uploading local.
+// Called by periodic sync and window-focus handler.
+async function syncEffectsFromServer() {
+  if (_syncRunning) return;
+  if (typeof API === 'undefined' || !currentUser) return;
+  if (!API.isServerAvailable() || !API.getToken()) return;
+  _syncRunning = true;
+  try {
+    const serverResult = await API.getMyEffects();
+    if (!serverResult.ok || !serverResult.effects) return;
+
+    const localEffects = getUserEffects();
+    const localMap = {};
+    localEffects.forEach(d => { localMap[d.type] = d; });
+    let changed = false;
+
+    for (const srvEff of serverResult.effects) {
+      const local = localMap[srvEff.type];
+      if (!local) {
+        // New effect from another machine — add to local
+        localEffects.push(srvEff);
+        changed = true;
+      } else if (local._serverUpdatedAt && srvEff.updated_at && local._serverUpdatedAt !== srvEff.updated_at) {
+        // Server has a newer version — replace local (another machine updated it)
+        const idx = localEffects.indexOf(local);
+        srvEff._serverId = srvEff.id;
+        srvEff._serverUpdatedAt = srvEff.updated_at;
+        localEffects[idx] = srvEff;
+        changed = true;
+      } else if (!local._serverId) {
+        // Local effect has no server ID yet — match by type and backfill
+        local._serverId = srvEff.id;
+        local._serverUpdatedAt = srvEff.updated_at;
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      saveUserEffects(localEffects);
+      // Hot-reload into memory so UI reflects changes immediately
+      if (typeof restoreUserEffects === 'function') restoreUserEffects();
+      // Force video re-render with updated shaders
+      if (typeof glReady !== 'undefined' && glReady && typeof processFrameGL === 'function') {
+        const v = document.getElementById('orig-video');
+        const c = document.getElementById('fx-canvas');
+        if (v && c && v.videoWidth > 0 && typeof getChain === 'function') processFrameGL(v, c, getChain);
+      }
+    }
+  } catch (e) {
+    console.warn('syncEffectsFromServer failed:', e);
+  } finally {
+    _syncRunning = false;
+  }
+}
+
+async function syncEffectsAfterLogin() {
+  if (typeof API === 'undefined') return;
+  const localEffects = getUserEffects();
+
+  // Upload all local effects that are not yet synced or lack server metadata
+  for (const def of localEffects) {
+    if (!def.type || !def.shader) continue;
+    if (!def._serverId) {
+      const result = await API.uploadEffect(def);
+      if (result.ok && result.effect) {
+        def._serverId = result.effect.id;
+        def._serverUpdatedAt = result.effect.updated_at;
+      }
+    }
+  }
+  saveUserEffects(localEffects);
+
+  // Full download from server
+  await syncEffectsFromServer();
+
+  // Start periodic background sync
+  startPeriodicSync();
+}
+
+function startPeriodicSync() {
+  stopPeriodicSync();
+  if (!currentUser) return;
+  // Sync every 60 seconds while tab is focused
+  _syncTimer = setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      syncEffectsFromServer();
+    }
+  }, 60000);
+}
+
+function stopPeriodicSync() {
+  if (_syncTimer) { clearInterval(_syncTimer); _syncTimer = null; }
+}
+
+// ── Cross-tab coordination ─────────────────────────
+
+window.addEventListener('storage', (e) => {
+  if (!currentUser) return;
+  const key = 'user_' + currentUser + '_effects';
+  if (e.key === key && e.newValue && e.newValue !== e.oldValue) {
+    // Another tab changed effects — reload into memory
+    try {
+      if (typeof restoreUserEffects === 'function') restoreUserEffects();
+      // Force re-render
+      if (typeof glReady !== 'undefined' && glReady && typeof processFrameGL === 'function') {
+        const v = document.getElementById('orig-video');
+        const c = document.getElementById('fx-canvas');
+        if (v && c && v.videoWidth > 0 && typeof getChain === 'function') processFrameGL(v, c, getChain);
+      }
+    } catch (ex) { /* ignore parse errors */ }
+  } else if (e.key === 'current_user' && !e.newValue) {
+    // Another tab logged out — stop sync
+    stopPeriodicSync();
+  }
+});
+
+// Sync when user switches back to this tab (catch changes from other machines)
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && currentUser) {
+    syncEffectsFromServer();
+  }
+});
 
 // ── Per-user generated effects ────────────────────
 
@@ -207,7 +328,9 @@ function saveUserEffects(defs) {
       stride: d.geometry.stride,
       vertexCount: d.geometry.vertexCount,
       drawMode: d.geometry.drawMode
-    } : null
+    } : null,
+    _serverId: d._serverId || null,
+    _serverUpdatedAt: d._serverUpdatedAt || null
   }));
   localStorage.setItem('user_' + currentUser + '_effects', JSON.stringify(toSave));
 }
@@ -274,3 +397,4 @@ function showLoginMsg(msg, ok) {
 
 // Init
 updateUserUI();
+if (currentUser) startPeriodicSync();
