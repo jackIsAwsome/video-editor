@@ -212,7 +212,8 @@ function processFrameGL(video, canvas, getChainFn) {
     const shaderMap = EffectRegistry.shaderMap();
     let srcTex = videoTexture;
     let dstIdx = 0;
-    const time = performance.now() / 1000;
+    // Use video.currentTime so shader animations pause/resume with video playback
+    const time = video.currentTime || 0;
 
     chain.forEach(node => {
       const sn = shaderMap[node.type];
