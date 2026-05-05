@@ -190,7 +190,7 @@ const I18N = (() => {
 })();
 
 // Convenience global
-function t(key) { return I18N.t(key); }
+function t(key, params) { return I18N.t(key, params); }
 function toggleLang() { I18N.toggleLang(); }
 function updateLangSwitcher() {
   const el = document.getElementById('lang-switch');
