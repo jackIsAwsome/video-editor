@@ -183,9 +183,35 @@ async function loadSharedEffects() {
         }
       });
     }
+
+    // Persist non-owned marketplace effects into localStorage for cross-machine visibility
+    if (result.ok && result.effects) {
+      const shared = getSharedEffects();
+      const sharedTypes = new Set(shared.map(s => s.type));
+      let sharedChanged = false;
+      result.effects.forEach(def => {
+        if (genTypes.has(def.type)) return;
+        if (sharedTypes.has(def.type)) return;
+        if (currentUser && def.username === currentUser) return; // own effect from another machine, will be synced via syncEffectsFromServer
+        shared.push({
+          type: def.type, category: def.category, icon: def.icon, color: def.color,
+          inputs: def.inputs, outputs: def.outputs, shaderName: def.shaderName,
+          params: def.params, shader: def.shader,
+          renderSrc: def.renderSrc || null,
+          vs: def.vs || null,
+          geometry: def.geometry || null,
+          sharedBy: def.username || ('User#' + (def.user_id || '?')),
+          sharedAt: Date.now()
+        });
+        sharedChanged = true;
+      });
+      if (sharedChanged) {
+        saveSharedEffects(shared);
+      }
+    }
   }
 
-  // Load from local shared_effects
+  // Load from local shared_effects (includes cross-machine effects persisted above)
   const shared = getSharedEffects();
   shared.forEach(def => {
     if (registered.has(def.type)) return;

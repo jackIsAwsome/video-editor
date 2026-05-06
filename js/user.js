@@ -79,7 +79,7 @@ async function registerUser(name, pwd) {
       localStorage.setItem('user_' + name + '_effects', '[]');
       updateUserUI();
       await syncEffectsAfterLogin();
-      if (typeof loadSharedEffects === 'function') loadSharedEffects();
+      if (typeof loadSharedEffects === 'function') await loadSharedEffects();
       if (typeof buildSidebar === 'function') buildSidebar();
       return { ok: true, msg: t('msgRegisterCloud') };
     }
@@ -118,7 +118,7 @@ async function loginUser(name, pwd) {
       updateUserUI();
       restoreUserEffects();
       await syncEffectsAfterLogin();
-      if (typeof loadSharedEffects === 'function') loadSharedEffects();
+      if (typeof loadSharedEffects === 'function') await loadSharedEffects();
       if (typeof buildSidebar === 'function') buildSidebar();
       return { ok: true, msg: t('msgLoginCloud') };
     }
@@ -136,12 +136,12 @@ async function loginUser(name, pwd) {
   localStorage.setItem('current_user', name);
   updateUserUI();
   restoreUserEffects();
-  if (typeof loadSharedEffects === 'function') loadSharedEffects();
+  if (typeof loadSharedEffects === 'function') await loadSharedEffects();
   if (typeof buildSidebar === 'function') buildSidebar();
   return { ok: true, msg: t('msgLoginSuccess', { name: name }) };
 }
 
-function logoutUser() {
+async function logoutUser() {
   stopPeriodicSync();
   currentUser = '';
   localStorage.removeItem('current_user');
@@ -151,7 +151,7 @@ function logoutUser() {
   generatedEffectDefs.length = 0;
   saveGeneratedEffects();
   updateUserUI();
-  if (typeof loadSharedEffects === 'function') loadSharedEffects();
+  if (typeof loadSharedEffects === 'function') await loadSharedEffects();
   buildSidebar();
 }
 

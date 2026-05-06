@@ -105,12 +105,17 @@ def get_marketplace(
         order = "created_at DESC" if sort == "newest" else "updated_at DESC"
         offset = (page - 1) * limit
         rows = conn.execute(
-            f"SELECT * FROM effects {where} ORDER BY {order} LIMIT ? OFFSET ?",
+            f"SELECT e.*, u.username FROM effects e JOIN users u ON e.user_id = u.id {where} ORDER BY {order} LIMIT ? OFFSET ?",
             params + [limit, offset],
         ).fetchall()
+        effects = []
+        for r in rows:
+            d = _effect_row_to_dict(r)
+            d["username"] = r["username"]
+            effects.append(d)
         return {
             "ok": True,
-            "effects": [_effect_row_to_dict(r) for r in rows],
+            "effects": effects,
             "total": total,
             "page": page,
             "limit": limit,
