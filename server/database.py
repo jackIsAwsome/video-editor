@@ -19,6 +19,7 @@ def init_db():
             id          INTEGER PRIMARY KEY AUTOINCREMENT,
             username    TEXT NOT NULL UNIQUE,
             password    TEXT NOT NULL,
+            role        TEXT NOT NULL DEFAULT 'user',
             created_at  TEXT NOT NULL DEFAULT (datetime('now'))
         );
 
@@ -55,5 +56,16 @@ def init_db():
         );
         CREATE INDEX IF NOT EXISTS idx_projects_user ON projects(user_id);
     """)
+    # Migration: add role column for existing databases
+    try:
+        conn.execute("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'")
+        # If this is an existing DB, promote the earliest user to admin
+        conn.execute("""
+            UPDATE users SET role = 'admin'
+            WHERE id = (SELECT MIN(id) FROM users)
+              AND (SELECT COUNT(*) FROM users WHERE role = 'admin') = 0
+        """)
+    except sqlite3.OperationalError:
+        pass  # Column already exists
     conn.commit()
     conn.close()

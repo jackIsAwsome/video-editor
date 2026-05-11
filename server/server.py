@@ -29,10 +29,12 @@ app.add_middleware(
 from routers.auth_routes import router as auth_router
 from routers.effect_routes import router as effect_router
 from routers.project_routes import router as project_router
+from routers.admin_routes import router as admin_router
 
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(effect_router, prefix="/api/effects", tags=["effects"])
 app.include_router(project_router, prefix="/api/projects", tags=["projects"])
+app.include_router(admin_router, prefix="/api/admin", tags=["admin"])
 
 
 @app.get("/api/health")
