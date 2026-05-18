@@ -1,7 +1,7 @@
 // ── Chat Sidebar ─────────────────────────────────────
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/chat/completions';
-const DEEPSEEK_MODEL = 'deepseek-chat';
+const DEEPSEEK_MODEL = 'deepseek-v4-pro';
 
 let chatHistory = [];
 const effectMemory = [];  // AI remembers generated effects for future modifications
