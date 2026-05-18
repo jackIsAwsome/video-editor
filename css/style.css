@@ -89,6 +89,8 @@ html, body { height: 100%; overflow: hidden; font-family: 'Segoe UI', system-ui,
 .reasoning-block summary { padding: 6px 10px; font-size: 11px; color: var(--text2); cursor: pointer; background: var(--bg); user-select: none; }
 .reasoning-block summary:hover { color: var(--text); }
 .reasoning-content { padding: 8px 12px; font-size: 11px; color: var(--text2); line-height: 1.5; white-space: pre-wrap; max-height: 200px; overflow-y: auto; background: rgba(0,0,0,.2); border-top: 1px solid var(--border); }
+.streaming-cursor { animation: blink 1s step-end infinite; color: var(--accent); }
+@keyframes blink { 50% { opacity: 0; } }
 #chat-input-wrap { padding: 10px; border-top: 1px solid var(--border); display: flex; gap: 8px; position: relative; }
 #chat-input-wrap input { flex: 1; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-size: 13px; outline: none; }
 #chat-input-wrap input:focus { border-color: var(--accent); }

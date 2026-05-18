@@ -914,6 +914,70 @@ async function askDeepSeek(apiKey, messages) {
   };
 }
 
+// ── Streaming DeepSeek API caller ─────────────────────
+
+async function askDeepSeekStream(apiKey, messages, onDelta) {
+  const resp = await fetch(DEEPSEEK_API_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + apiKey
+    },
+    body: JSON.stringify({
+      model: DEEPSEEK_MODEL,
+      messages: messages,
+      stream: true
+    })
+  });
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    throw new Error(err.error?.message || 'API请求失败: HTTP ' + resp.status);
+  }
+
+  const reader = resp.body.getReader();
+  const decoder = new TextDecoder();
+  let content = '';
+  let reasoning = '';
+  let buffer = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop() || '';
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed || !trimmed.startsWith('data: ')) continue;
+
+      const dataStr = trimmed.slice(6);
+      if (dataStr === '[DONE]') continue;
+
+      try {
+        const chunk = JSON.parse(dataStr);
+        const delta = chunk.choices?.[0]?.delta;
+        if (!delta) continue;
+
+        const contentDelta = delta.content || '';
+        const reasoningDelta = delta.reasoning_content || '';
+
+        if (contentDelta) content += contentDelta;
+        if (reasoningDelta) reasoning += reasoningDelta;
+
+        if (contentDelta || reasoningDelta) {
+          onDelta({ content, reasoning, contentDelta, reasoningDelta });
+        }
+      } catch (e) {
+        // skip malformed chunks
+      }
+    }
+  }
+
+  return { content, reasoning };
+}
+
 // ── Auto-fix shader compilation errors ───────────────
 
 const MAX_FIX_RETRIES = 3;
@@ -960,12 +1024,23 @@ ${errorMsg}
 // ── DeepSeek API call ──────────────────────────────
 
 async function callDeepSeek(apiKey, userMsg) {
-  const typingEl = addChatMsg('ai', '思考中...');
+  const typingEl = addChatMsg('ai', '<span class="streaming-cursor">▌</span>思考中...');
 
   const messages = [getSystemPrompt(), ...chatHistory.slice(-10)];
 
   try {
-    const rawReply = await askDeepSeek(apiKey, messages);
+    const rawReply = await askDeepSeekStream(apiKey, messages, ({ content, reasoning }) => {
+      // Streaming UI update
+      let html = '';
+      if (reasoning) {
+        const safeReasoning = reasoning.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        html += '<details class="reasoning-block" open><summary>💭 思考过程</summary><div class="reasoning-content">' + safeReasoning + '</div></details>';
+      }
+      const safeContent = content.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
+      html += safeContent + '<span class="streaming-cursor">▌</span>';
+      typingEl.innerHTML = html;
+    });
+
     const replyText = rawReply.content || '';
     const reasoningText = rawReply.reasoning || '';
 
@@ -977,7 +1052,7 @@ async function callDeepSeek(apiKey, userMsg) {
       finalReply = '🔧 ' + actionMsgs.join('\n🔧 ') + '\n\n' + cleanText;
     }
 
-    // Build display: reasoning in a collapsible block, then the reply
+    // Build final display: reasoning in a collapsible block, then the reply (no cursor)
     let displayHtml = '';
     if (reasoningText) {
       const safeReasoning = reasoningText.replace(/</g, '&lt;').replace(/>/g, '&gt;');

@@ -45,7 +45,8 @@
       "Bash(node *)",
       "Bash(python3 -c \"import py_compile; py_compile.compile\\('config.py', doraise=True\\); print\\('Syntax OK'\\)\")",
       "Bash(python -c \"import py_compile; py_compile.compile\\('config.py', doraise=True\\); print\\('Syntax OK'\\)\")",
-      "Bash(python -c \"from database import init_db; from auth import create_token, decode_token; from routers.admin_routes import router; print\\('All imports OK'\\); token = create_token\\(1, 'admin', 'admin'\\); print\\('Token payload:', decode_token\\(token\\)\\)\")"
+      "Bash(python -c \"from database import init_db; from auth import create_token, decode_token; from routers.admin_routes import router; print\\('All imports OK'\\); token = create_token\\(1, 'admin', 'admin'\\); print\\('Token payload:', decode_token\\(token\\)\\)\")",
+      "mcp__plugin_claude-mem_mcp-search__smart_search"
     ]
   }
 }
