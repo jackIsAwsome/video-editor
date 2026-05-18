@@ -31,7 +31,7 @@ const I18N = (() => {
     registerBtn:      { zh: '注册',                   en: 'Register' },
     chatPlaceholder:  { zh: '输入消息...',            en: 'Type a message...' },
     settingsTooltip:  { zh: '设置API Key',            en: 'API Key Settings' },
-    welcomeMsg:       { zh: '你好！我是视频特效助手。你可以问我关于特效组合的建议，或者让我帮你调整参数。', en: 'Hello! I\'m your video effects assistant. Ask me about effect combinations or parameter tuning.' },
+    welcomeMsg:       { zh: '你好！我是视频特效助手。你可以问我关于特效组合的建议，或者让我帮你调整参数。如果要修改某个已有特效，请使用@ 并选择对应特效即可。', en: 'Hello! I\'m your video effects assistant. Ask me about effect combinations or parameter tuning. Use @ to select an effect to modify.' },
     justNow:          { zh: '刚刚',                   en: 'Just now' },
 
     // ── Popups ──
